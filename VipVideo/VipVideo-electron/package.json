@@ -1,6 +1,6 @@
 {
   "name": "VipVideo",
-  "version": "1.1.7",
+  "version": "1.1.8",
   "description": "VipVideo",
   "main": "main.js",
   "scripts": {
@@ -22,13 +22,10 @@
     "mac": {
       "target": [
         {
-          "target": "zip",
-          "arch": [
-            "x64",
-            "arm64"
-          ]
+          "target": "zip"
         }
       ],
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
       "icon": "build/icons/icon.icns",
       "compression": "maximum",
       "hardenedRuntime": true,
@@ -75,10 +72,10 @@
       "preload.js",
       "child_preload.js",
       "webview-preload.js",
+      "browserIdentity.js",
+      "afterPack.js",
       "vipWindow.js",
       "vipUI.js",
-      "speedTest.js",
-      "speedHistory.js",
       "index.html",
       "history.html",
       "styles.css",
@@ -87,14 +84,15 @@
       "package.json",
       "!node_modules",
       "!**/{dist,build,out,docs}",
-      "!**/{test-parsers.js,parser-test.log,parser-test-results.json,build.sh,build-electron-optimized.sh}",
+      "!**/{build.sh,build-electron-optimized.sh}",
       "!**/{.DS_Store,.git,.gitignore,yarn.lock}"
     ],
     "npmRebuild": false,
     "nodeGypRebuild": false,
     "buildDependenciesFromSource": true,
     "asar": true,
-    "compression": "maximum"
+    "compression": "maximum",
+    "afterPack": "afterPack.js"
   },
   "author": "",
   "license": "ISC",

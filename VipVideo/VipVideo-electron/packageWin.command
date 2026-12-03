@@ -1,7 +1,7 @@
 #!/bin/bash
 # VipVideo Windows 打包脚本（在 macOS 上双击运行，交叉打包 Windows 版）
 # 说明：electron-builder 支持在 macOS 上直接打 Windows 包，不需要 Windows 机器，
-#       唯一额外依赖是 Wine（NSIS / Portable 封装阶段要用它）。
+#       也不需要系统 Wine——它使用自带的 Wine（首次使用会自动下载并缓存）。
 #       若要在 Windows 本机打包，请用 packageWin.bat。
 #
 # 产出两个包（分目录存放，互不覆盖）：
@@ -39,13 +39,9 @@ if ! command -v yarn >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! command -v wine >/dev/null 2>&1 && ! command -v wine64 >/dev/null 2>&1; then
-  echo "[警告] 未检测到 Wine，NSIS / Portable 封装阶段会失败。"
-  echo "       请先安装： brew install --cask wine-stable"
-  echo ""
-fi
-
-echo "node: $(node -v)   yarn: $(yarn -v)   Wine: $(command -v wine || command -v wine64 || echo '未安装')"
+echo "node: $(node -v)   yarn: $(yarn -v)"
+echo "NSIS / Portable 封装使用 electron-builder 自带 Wine（首次打包会自动下载约 250MB）"
+echo "未使用的语言资源会由 afterPack.js 自动裁剪（仅保留简体中文）"
 
 # 依赖检查
 if [ ! -d "node_modules/electron" ] || [ ! -d "node_modules/electron-builder" ]; then
@@ -80,7 +76,7 @@ if npx electron-builder --win --ia32 --config.electronVersion="$IA32_ELECTRON_VE
   find dist -maxdepth 1 \( -name "*.exe" -o -name "*.exe.blockmap" \) -exec mv {} dist/win-ia32/ \; 2>/dev/null
   echo "[完成] 32 位产物已放入 dist/win-ia32/"
 else
-  echo "[警告] 32 位打包失败（常见原因：未装 Wine，或镜像上缺少该版本 ia32 包）"
+  echo "[警告] 32 位打包失败（常见原因：镜像缺少 Electron $IA32_ELECTRON_VERSION 的 ia32 包，或网络超时）"
   echo "       64 位产物不受影响，仍在 dist/win-x64/"
 fi
 

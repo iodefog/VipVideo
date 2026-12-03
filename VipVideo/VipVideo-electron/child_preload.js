@@ -1,21 +1,48 @@
 const { contextBridge } = require('electron');
+const { CHROME_VERSION, CHROME_MAJOR } = require('./browserIdentity');
 console.log('[child_preload] loaded');
 
-// 暴露后台测速能力给注入脚本使用（结果通过 IPC 回推到本窗口）
+// 爱奇艺会读 navigator.userAgentData，补齐与 UA 一致的 Chrome 品牌信息
 try {
-  if (!window.__VIP_SPEED__) {
+  if (/iqiyi\.com$/i.test((location && location.hostname) || '')) {
+    const brands = [
+      { brand: 'Google Chrome', version: CHROME_MAJOR },
+      { brand: 'Chromium', version: CHROME_MAJOR },
+      { brand: 'Not_A Brand', version: '24' },
+    ];
+    const fullVersionList = [
+      { brand: 'Google Chrome', version: CHROME_VERSION },
+      { brand: 'Chromium', version: CHROME_VERSION },
+      { brand: 'Not_A Brand', version: '24.0.0.0' },
+    ];
+    Object.defineProperty(navigator, 'userAgentData', {
+      configurable: true,
+      get: () => ({
+        brands,
+        mobile: false,
+        platform: 'macOS',
+        getHighEntropyValues: async () => ({
+          brands, mobile: false, platform: 'macOS', platformVersion: '15.6.0',
+          architecture: 'arm', bitness: '64', model: '', uaFullVersion: CHROME_VERSION, fullVersionList,
+        }),
+        toJSON: () => ({ brands, mobile: false, platform: 'macOS' }),
+      }),
+    });
+  }
+} catch (e) {
+  console.warn('[child_preload] userAgentData override failed:', e.message);
+}
+
+// 给注入脚本提供用系统浏览器打开当前页的能力
+try {
+  if (!window.__VIP_CHILD__) {
     const { ipcRenderer } = require('electron');
-    window.__VIP_SPEED__ = {
-      start: (opts) => ipcRenderer.send('speed:start', opts || {}),
-      cancel: () => ipcRenderer.send('speed:cancel'),
-      history: () => (typeof ipcRenderer.invoke === 'function' ? ipcRenderer.invoke('speed:history:get') : Promise.resolve(null)),
-      clearHistory: () => ipcRenderer.send('speed:history:clear'),
+    window.__VIP_CHILD__ = {
       openExternal: (url) => ipcRenderer.send('open-external', url),
-      on: (channel, cb) => ipcRenderer.on(channel, (_e, payload) => { try { cb(payload); } catch (err) { } }),
     };
   }
 } catch (e) {
-  console.warn('[child_preload] expose __VIP_SPEED__ failed', e);
+  console.warn('[child_preload] expose __VIP_CHILD__ failed', e);
 }
 
 // 等到文档加载后，从父窗口同步 vlist.json 内容并注入 VIP 按钮
@@ -23,7 +50,7 @@ let fallbackScheduled = false;
 
 function ensureVipInjected() {
   try {
-    // 完整 UI（含测速入口）已由 vipWindow.js 注入，不再重复构建
+    // 完整 UI 已由 vipWindow.js 注入，不再重复构建
     if (window.__VIP_UI_FULL__) return;
 
     // 从 opener 或顶层取 vlist 数据；若取不到则本地读取

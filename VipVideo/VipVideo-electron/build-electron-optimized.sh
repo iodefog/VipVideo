@@ -1,84 +1,43 @@
 #!/bin/bash
+# VipVideo 精简打包（安全版）
+# 语言资源裁剪已由 afterPack.js 在代码签名之前完成，
+# 不再在打包后直接修改 .app，避免破坏代码签名。
 
-echo "开始 Electron Framework 精简构建..."
+cd "$(dirname "$0")" || exit 1
 
-# 清理之前的构建
 echo "清理之前的构建文件..."
-rm -rf dist/
-rm -rf node_modules/
+rm -rf dist
 
-# 重新安装依赖
-echo "重新安装依赖..."
-npm install
-
-# 清理不必要的文件
-echo "清理不必要的文件..."
-find node_modules -name "*.d.ts" -delete
-find node_modules -name "test" -type d -exec rm -rf {} + 2>/dev/null || true
-find node_modules -name "tests" -type d -exec rm -rf {} + 2>/dev/null || true
-find node_modules -name "*.md" -delete
-find node_modules -name "*.map" -delete
-
-# 构建应用
 echo "开始构建应用..."
 if [[ "$OSTYPE" == "darwin"* ]]; then
-    echo "在 macOS 上构建..."
-    npx electron-builder --mac --publish never
+  echo "在 macOS 上依次构建 arm64 + x64..."
+  for arch in arm64 x64; do
+    rm -rf dist/mac dist/mac-arm64 dist/mac-universal
+    npx electron-builder --mac "--$arch" --publish never || exit 1
+    mkdir -p "dist/packages/mac-$arch"
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      base=$(basename "$f")
+      case "$arch" in
+        arm64) case "$base" in *arm64*) ;; *) continue ;; esac ;;
+        x64) case "$base" in *arm64*) continue ;; esac ;;
+      esac
+      mv "$f" "dist/packages/mac-$arch/"
+    done < <(find dist -maxdepth 1 -type f \( -name '*.zip' -o -name '*.zip.blockmap' \) -print)
+  done
 elif [[ "$OSTYPE" == "msys" ]] || [[ "$OSTYPE" == "win32" ]]; then
-    echo "在 Windows 上构建..."
-    npx electron-builder --win --publish never
+  echo "在 Windows 上构建 x64..."
+  npx electron-builder --win --x64 --publish never
 else
-    echo "在 Linux 上构建..."
-    npx electron-builder --linux --publish never
+  echo "在 Linux 上构建 x64..."
+  npx electron-builder --linux --x64 --publish never
 fi
 
-# 精简 Electron Framework
-echo "开始精简 Electron Framework..."
-if [ -d "dist/mac-arm64/VipVideo.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources" ]; then
-    echo "删除不需要的语言包..."
-    
-    # 保留中文和英文，删除其他语言包
-    cd "dist/mac-arm64/VipVideo.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Resources"
-    
-    # 删除除中文和英文外的所有语言包
-    find . -name "*.lproj" ! -name "en.lproj" ! -name "en_GB.lproj" ! -name "zh_CN.lproj" ! -name "zh_TW.lproj" -exec rm -rf {} + 2>/dev/null || true
-    
-    # 删除国际化数据文件（如果不需要多语言支持）
-    rm -f icudtl.dat 2>/dev/null || true
-    
-    # 删除不需要的 pak 文件（保留基本的）
-    # rm -f chrome_200_percent.pak 2>/dev/null || true
-    
-    cd - > /dev/null
-    
-    echo "语言包精简完成"
+status=$?
+if [ $status -ne 0 ]; then
+  echo "[错误] 构建失败"
+  exit $status
 fi
 
-# 精简应用资源中的语言包
-echo "精简应用资源中的语言包..."
-if [ -d "dist/mac-arm64/VipVideo.app/Contents/Resources" ]; then
-    cd "dist/mac-arm64/VipVideo.app/Contents/Resources"
-    
-    # 删除除中文和英文外的所有语言包
-    find . -name "*.lproj" ! -name "en.lproj" ! -name "en_GB.lproj" ! -name "zh_CN.lproj" ! -name "zh_TW.lproj" -exec rm -rf {} + 2>/dev/null || true
-    
-    cd - > /dev/null
-    
-    echo "应用资源语言包精简完成"
-fi
-
-echo "构建完成！"
-echo "构建文件位于 dist/ 目录中"
-
-# 显示文件大小
-echo "文件大小统计："
-ls -lh dist/
-if [ -d "dist/mac-arm64" ]; then
-    echo "应用包大小："
-    du -sh dist/mac-arm64/VipVideo.app
-    echo "Electron Framework 大小："
-    du -sh dist/mac-arm64/VipVideo.app/Contents/Frameworks/Electron\ Framework.framework
-    echo "精简前后对比："
-    echo "  - 原始大小: 250MB"
-    echo "  - 精简后大小: $(du -sh dist/mac-arm64/VipVideo.app/Contents/Frameworks/Electron\ Framework.framework | cut -f1)"
-fi 
+echo "构建完成，产物位于 dist/ 目录中"
+ls -lh dist

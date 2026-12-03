@@ -5,6 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>操作记录</title>
   <style>
+    :root {
+      --vv-surface: #ffffff;
+      --vv-surface-subtle: #f7f8fa;
+      --vv-border: #dfe3e8;
+      --vv-text: #23272e;
+      --vv-muted: #6b7280;
+      --vv-ink: #2c3e50;
+      --vv-accent: #1890ff;
+      --vv-accent-hover: #40a9ff;
+      --vv-accent-soft: #e8f3ff;
+      --vv-danger: #ff4d4f;
+      --vv-radius: 8px;
+    }
+
     * {
       margin: 0;
       padding: 0;
@@ -12,25 +26,26 @@
     }
     
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-      background-color: #f5f5f5;
-      color: #333;
+      font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+      background-color: var(--vv-surface-subtle);
+      color: var(--vv-text);
       padding: 20px;
       max-width: 800px;
       margin: 0 auto;
     }
     
     .container {
-      background: white;
-      border-radius: 12px;
-      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+      background: var(--vv-surface);
+      border: 1px solid var(--vv-border);
+      border-radius: var(--vv-radius);
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
       overflow: hidden;
     }
     
     .header {
       padding: 20px;
-      background: #2c3e50;
-      color: white;
+      background: var(--vv-ink);
+      color: var(--vv-surface);
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -49,28 +64,33 @@
     button {
       padding: 8px 16px;
       border: none;
-      border-radius: 6px;
+      border-radius: var(--vv-radius);
       cursor: pointer;
       font-size: 14px;
-      transition: all 0.3s ease;
+      transition: background-color 0.15s ease-out, border-color 0.15s ease-out, box-shadow 0.15s ease-out;
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--vv-accent);
+      outline-offset: 2px;
     }
     
     .back-button {
-      background: #3498db;
-      color: white;
+      background: var(--vv-accent);
+      color: var(--vv-surface);
     }
     
     .back-button:hover {
-      background: #2980b9;
+      background: var(--vv-accent-hover);
     }
     
     .clear-button {
-      background: #e74c3c;
-      color: white;
+      background: var(--vv-danger);
+      color: var(--vv-surface);
     }
     
     .clear-button:hover {
-      background: #c0392b;
+      background: #cf3a3c;
     }
     
     .content {
@@ -80,13 +100,13 @@
     .loading {
       text-align: center;
       padding: 40px;
-      color: #7f8c8d;
+      color: var(--vv-muted);
     }
     
     .no-history {
       text-align: center;
       padding: 40px;
-      color: #7f8c8d;
+      color: var(--vv-muted);
     }
     
     .history-list {
@@ -99,41 +119,55 @@
     
     .history-item {
       padding: 16px;
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
+      border: 1px solid var(--vv-border);
+      border-radius: var(--vv-radius);
       cursor: pointer;
-      transition: all 0.3s ease;
-      background: #fafafa;
+      transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
+      background: var(--vv-surface-subtle);
     }
     
     .history-item:hover {
-      border-color: #3498db;
-      background: #f0f7ff;
-      transform: translateY(-2px);
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+      border-color: var(--vv-accent);
+      background: var(--vv-accent-soft);
     }
     
     .history-title {
       font-weight: 600;
       margin-bottom: 4px;
-      color: #2c3e50;
+      color: var(--vv-ink);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     
+    .history-line {
+      display: inline-block;
+      font-size: 12px;
+      color: var(--vv-accent);
+      background: var(--vv-accent-soft);
+      border-radius: var(--vv-radius-sm);
+      padding: 1px 6px;
+      margin-bottom: 6px;
+    }
+
     .history-url {
-      font-size: 14px;
-      color: #7f8c8d;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
+      font-size: 13px;
+      color: var(--vv-muted);
+      white-space: normal;
+      word-break: break-all;
       margin-bottom: 4px;
+      line-height: 1.5;
+    }
+
+    .history-label {
+      color: var(--vv-ink);
+      font-weight: 600;
+      margin-right: 4px;
     }
     
     .history-time {
       font-size: 12px;
-      color: #95a5a6;
+      color: var(--vv-muted);
     }
     
     /* 滚动条样式 */
@@ -142,17 +176,17 @@
     }
     
     .history-list::-webkit-scrollbar-track {
-      background: #f1f1f1;
+      background: var(--vv-surface-subtle);
       border-radius: 3px;
     }
     
     .history-list::-webkit-scrollbar-thumb {
-      background: #c1c1c1;
+      background: var(--vv-border);
       border-radius: 3px;
     }
     
     .history-list::-webkit-scrollbar-thumb:hover {
-      background: #a8a8a8;
+      background: #c4ccd6;
     }
   </style>
 </head>
@@ -215,6 +249,10 @@
       // 按时间倒序排列
       data.sort((a, b) => b.timestamp - a.timestamp);
       
+      const escapeHtml = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+
       data.forEach(item => {
         const historyItem = document.createElement('div');
         historyItem.className = 'history-item';
@@ -228,15 +266,29 @@
           hour: '2-digit',
           minute: '2-digit'
         });
+
+        const line = item.line || (item.kind === 'parser' ? '解析线路' : '');
+        const requestedUrl = item.requestedUrl || item.url || '';
+        const sourceUrl = item.sourceUrl || '';
+        const finalUrl = item.finalUrl || '';
+        const urlParts = [];
+        if (sourceUrl && sourceUrl !== requestedUrl) {
+          urlParts.push(`<div class="history-url"><span class="history-label">解析前：</span>${escapeHtml(sourceUrl)}</div>`);
+        }
+        urlParts.push(`<div class="history-url"><span class="history-label">加载：</span>${escapeHtml(requestedUrl)}</div>`);
+        if (finalUrl && finalUrl !== requestedUrl) {
+          urlParts.push(`<div class="history-url"><span class="history-label">最终：</span>${escapeHtml(finalUrl)}</div>`);
+        }
         
         historyItem.innerHTML = `
-          <div class="history-title">${item.title || 'Unknown Page'}</div>
-          <div class="history-url">${item.url}</div>
+          ${line ? `<div class="history-line">${escapeHtml(line)}</div>` : ''}
+          <div class="history-title">${escapeHtml(item.title || 'Unknown Page')}</div>
+          ${urlParts.join('')}
           <div class="history-time">${formattedTime}</div>
         `;
         
         historyItem.addEventListener('click', () => {
-          ipcRenderer.send('load-url', { url: item.url, title: item.title });
+          ipcRenderer.send('load-url', { url: requestedUrl, title: item.title });
         });
         
         historyList.appendChild(historyItem);
@@ -250,9 +302,9 @@
       }
     }
     
-    // 返回主页面
+    // 关闭当前记录窗口，回到主窗口
     function goBack() {
-      ipcRenderer.send('go-back');
+      window.close();
     }
     
     // 事件监听
@@ -263,6 +315,10 @@
       // 绑定按钮事件
       document.getElementById('backButton').addEventListener('click', goBack);
       document.getElementById('clearButton').addEventListener('click', clearHistory);
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') window.close();
+      });
       
       // 监听历史记录数据响应
       ipcRenderer.once('history-data', (event, data) => {

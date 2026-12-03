@@ -1,21 +1,43 @@
-const { BrowserWindow } = require('electron');
+const { BrowserWindow, session } = require('electron');
 const path = require('path');
 const { buildScript } = require('./vipUI');
+const { applyBrowserIdentity } = require('./browserIdentity');
 
 function injectVipUI(child, vlistArray, canShowVip) {
+  console.log('[vipWindow] inject VIP UI:', { canShowVip, url: child.webContents.getURL() });
   child.webContents.executeJavaScript(buildScript(vlistArray, canShowVip)).catch((err) => {
     console.error('Failed to inject VIP UI:', err);
   });
   return child;
 }
 
-// UA 跟随真实 Chromium 版本（写死旧版本 + 会被 Sec-CH-UA 戳穿，站点容易判「版本太低」）
-const CHROME_VER = (process.versions && process.versions.chrome) || '152.0.0.0';
-const UA = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36`;
+// 限制弹窗数量与同一地址的重复弹出，避免广告页递归开窗口拖爆 CPU/内存
+const MAX_CHILD_WINDOWS = 5;
+const POPUP_DEBOUNCE_MS = 1500;
+let childWindowCount = 0;
+const recentPopups = new Map();
+
+function allowPopup(url) {
+  if (!/^https?:\/\//i.test(url || '')) return false;
+  if (childWindowCount >= MAX_CHILD_WINDOWS) {
+    console.warn(`[vipWindow] 弹窗数已达上限 ${MAX_CHILD_WINDOWS}，已拦截: ${url}`);
+    return false;
+  }
+  const now = Date.now();
+  if (now - (recentPopups.get(url) || 0) < POPUP_DEBOUNCE_MS) return false;
+  recentPopups.set(url, now);
+  if (recentPopups.size > 50) {
+    for (const [key, time] of recentPopups) {
+      if (now - time > POPUP_DEBOUNCE_MS) recentPopups.delete(key);
+    }
+  }
+  return true;
+}
 
 function openVipWindow(url, vlistArray, size = { width: 1200, height: 800 }, canShowVip = true) {
   // 统一成数组，后续注入/派生窗口都用它，避免列表丢失
   const list = Array.isArray(vlistArray) ? vlistArray : ((vlistArray && vlistArray.list) || []);
+  applyBrowserIdentity(session.fromPartition('persist:vipvideo'));
   const child = new BrowserWindow({
     width: size.width,
     height: size.height,
@@ -33,10 +55,8 @@ function openVipWindow(url, vlistArray, size = { width: 1200, height: 800 }, can
       // 配置会话以支持媒体键系统（EME）
       partition: 'persist:vipvideo',
       // 禁用缓存可能有助于解决某些播放问题
-      cache: true,
-      userAgent: UA
-    },
-    userAgent: UA
+      cache: true
+    }
   });
   // 自动允许媒体键系统权限请求
   child.webContents.session.setPermissionRequestHandler((webContents, permission, callback, details) => {
@@ -49,8 +69,12 @@ function openVipWindow(url, vlistArray, size = { width: 1200, height: 800 }, can
     callback(false);
   });
   child.webContents.setWindowOpenHandler(({ url }) => {
-    openVipWindow(url, list, size, canShowVip);
+    if (allowPopup(url)) openVipWindow(url, list, size, canShowVip);
     return { action: 'deny' };
+  });
+  childWindowCount++;
+  child.on('closed', () => {
+    childWindowCount = Math.max(0, childWindowCount - 1);
   });
 
   child.loadURL(url);

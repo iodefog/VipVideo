@@ -1,13 +1,45 @@
+:root {
+  --vv-bg: #f5f6f8;
+  --vv-surface: #ffffff;
+  --vv-surface-subtle: #f7f8fa;
+  --vv-border: #dfe3e8;
+  --vv-text: #23272e;
+  --vv-muted: #6b7280;
+  --vv-ink: #2c3e50;
+  --vv-accent: #1890ff;
+  --vv-accent-hover: #40a9ff;
+  --vv-accent-soft: #e8f3ff;
+  --vv-danger: #ff4d4f;
+  --vv-warning: #d48806;
+  --vv-overlay: rgba(0, 0, 0, 0.5);
+  --vv-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  --vv-radius: 8px;
+  --vv-radius-sm: 4px;
+  --vv-space-1: 4px;
+  --vv-space-2: 8px;
+  --vv-space-3: 12px;
+  --vv-space-4: 16px;
+  --vv-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
   height: 100vh;
+  font-family: var(--vv-font);
+  color: var(--vv-text);
+  background: var(--vv-bg);
 }
 
 #webview-container {
   flex-grow: 1;
+  min-height: 0;
 }
 
 #webview {
@@ -15,18 +47,79 @@ body {
   height: 100%;
 }
 
+body.is-fullscreen #button-container {
+  display: none;
+}
+
 #button-container {
   display: flex;
   align-items: center;
-  padding: 10px;
-  background-color: #f0f0f0;
-  border-top: 1px solid #ccc;
-  gap: 10px;
+  gap: var(--vv-space-3);
+  padding: var(--vv-space-2) var(--vv-space-3);
+  background: var(--vv-surface);
+  border-top: 1px solid var(--vv-border);
 }
 
-#before-button,
-#more-button {
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: var(--vv-space-2);
+  min-width: 0;
+}
+
+.toolbar-group--browse {
+  flex: 1;
+}
+
+.toolbar-group--manage,
+.toolbar-group--system {
   flex-shrink: 0;
+  padding-left: var(--vv-space-3);
+  border-left: 1px solid var(--vv-border);
+}
+
+button {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--vv-text);
+  background: var(--vv-surface);
+  border: 1px solid var(--vv-border);
+  border-radius: var(--vv-radius-sm);
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease-out, border-color 0.15s ease-out, color 0.15s ease-out;
+}
+
+button:hover {
+  background: var(--vv-surface-subtle);
+  border-color: #c4ccd6;
+}
+
+button:active {
+  background: #eef1f5;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--vv-accent);
+  outline-offset: 1px;
+}
+
+.nav-button {
+  width: 26px;
+  height: 28px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--vv-muted);
+  flex-shrink: 0;
+}
+
+#before-button {
+  display: none;
 }
 
 #platform-buttons {
@@ -35,24 +128,20 @@ body {
   overflow-x: auto;
   flex: 1;
   min-width: 0;
+  gap: var(--vv-space-2);
 }
 
-#custom-button,
-#history-button,
-#devtools-button {
-  flex-shrink: 0;
+#platform-buttons::-webkit-scrollbar {
+  height: 4px;
+}
+
+#platform-buttons::-webkit-scrollbar-thumb {
+  background: var(--vv-border);
+  border-radius: 2px;
 }
 
 .platform-button {
-  margin-right: 10px;
-  padding: 5px 10px;
-  white-space: nowrap;
-}
-
-#custom-button,
-#history-button,
-#devtools-button {
-  padding: 5px 10px;
+  flex-shrink: 0;
 }
 
 #update-button {
@@ -61,48 +150,21 @@ body {
   align-items: center;
   justify-content: center;
   line-height: 1.2;
-  font-size: 13px;
-  padding: 2px 10px;
+  padding: 3px 10px;
 }
 
 .version-text {
   font-size: 10px;
-  opacity: 0.8;
+  color: var(--vv-muted);
   transform: scale(0.9);
 }
 
-/* 为更多按钮和前置按钮添加三个竖点效果 */
-#more-button,
-#before-button {
-  width: 10px;
-  height: 28px;
-  background-color: transparent;
-  border: none;
-  cursor: pointer;
-  position: relative;
-  overflow: hidden;
-  font-size: 0;
-  /* 隐藏文本 */
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
 
-/* 初始隐藏前置按钮 */
-#before-button {
-  display: none;
-}
-
-#more-before::before,
-#more-button::before,
-#before-button::before {
-  content: '';
-  position: absolute;
-  width: 2px;
-  height: 2px;
-  background-color: #333;
-  border-radius: 50%;
-  box-shadow:
-    0 8px 0 #333,
-    0 -8px 0 #333;
+  #platform-buttons {
+    scroll-behavior: auto;
+  }
 }

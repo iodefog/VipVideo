@@ -53,14 +53,29 @@
   }
 
   // Try early and retry a few times as the site bootstraps
+  var host = (location && location.hostname) || '';
+  var isHeavyPlayerSite = /(^|\.)iqiyi\.com$/i.test(host);
+
   defineSafeTopPlayer();
-  window.addEventListener('DOMContentLoaded', function () { defineSafeTopPlayer(); enhanceLinePicker(); });
-  window.addEventListener('load', function () { defineSafeTopPlayer(); enhanceLinePicker(); });
-  var tries = 0;
-  var timer = setInterval(function () {
-    tries++;
+  window.addEventListener('DOMContentLoaded', function () {
     defineSafeTopPlayer();
-    if (tries <= 20) enhanceLinePicker();
-    if (tries > 20) clearInterval(timer);
-  }, 500);
+    if (!isHeavyPlayerSite) enhanceLinePicker();
+  });
+  window.addEventListener('load', function () {
+    defineSafeTopPlayer();
+    if (!isHeavyPlayerSite) enhanceLinePicker();
+  });
+
+  // 爱奇艺这类自带播放器的重页面不做线路卡片轮询，避免无意义的 DOM 扫描
+  if (!isHeavyPlayerSite) {
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      defineSafeTopPlayer();
+      if (tries <= 20) enhanceLinePicker();
+      // 没有多线路卡片时不必继续轮询
+      if (tries > 6 && !document.querySelector('.lineObj')) clearInterval(timer);
+      if (tries > 20) clearInterval(timer);
+    }, 500);
+  }
 })();

@@ -1,9 +1,9 @@
 const { app, BrowserWindow, ipcMain, Menu, Tray, screen, session, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs'); // 引入 fs 模块，用于读取 vlist.json 文件
+const crypto = require('crypto');
 const { openVipWindow } = require('./vipWindow');
-const { startSpeedTest, cancelSpeedTest, isSpeedTestRunning, DEFAULT_SAMPLES } = require('./speedTest');
-const speedHistory = require('./speedHistory');
+const { applyBrowserIdentity, enableWidevineIfAvailable } = require('./browserIdentity');
 
 // 简单的历史记录存储
 const historyFile = path.join(app.getPath('userData'), 'history.json');
@@ -117,36 +117,40 @@ try {
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
   app.commandLine.appendSwitch('disable-features', 'OutOfBlinkCors')
   app.commandLine.appendSwitch('disable-site-isolation-trials')
-} catch (_) { }
 
-// 获取优先使用的 vlist.json 路径（基于修改时间和存在性）
-function getPreferredVlistPath() {
-  const userExists = fs.existsSync(userVlistPath);
-  const defaultExists = fs.existsSync(defaultVlistPath);
+  const cdm = enableWidevineIfAvailable(app);
+  if (cdm) console.log('[main] 已启用本机 Widevine CDM:', cdm.version, cdm.path);
+  else console.log('[main] 未检测到本机 Widevine CDM，1080P+ 可能无法播放');
+} catch (e) {
+  console.warn('[main] 设置启动参数失败:', e);
+}
 
-  if (userExists && defaultExists) {
-    // 如果是打包后的环境，始终优先使用用户配置
-    // 除非用户完全删除了配置文件，否则不应该覆盖
-    if (app.isPackaged) {
-      return userVlistPath;
-    }
-
-    try {
-      const userStat = fs.statSync(userVlistPath);
-      const defaultStat = fs.statSync(defaultVlistPath);
-      // 如果默认配置（开发/源码目录）比用户配置新，优先使用默认配置
-      // 这允许开发者直接修改源文件并生效
-      if (defaultStat.mtime > userStat.mtime) {
-        console.log('[main] 检测到源文件更新，优先使用默认配置:', defaultVlistPath);
-        return defaultVlistPath;
-      }
-    } catch (e) {
-      console.warn('[main] 比较文件时间失败:', e);
+// 弹窗去重：主进程 webContents 拦截与 renderer IPC 两条路径都可能收到同一个弹窗
+const recentPopupUrls = new Map();
+function shouldHandlePopup(url) {
+  if (!url || typeof url !== 'string') return false;
+  const now = Date.now();
+  if (now - (recentPopupUrls.get(url) || 0) < 1500) return false;
+  recentPopupUrls.set(url, now);
+  if (recentPopupUrls.size > 50) {
+    for (const [key, time] of recentPopupUrls) {
+      if (now - time > 1500) recentPopupUrls.delete(key);
     }
   }
+  return true;
+}
 
-  if (userExists) return userVlistPath;
-  if (defaultExists) return defaultVlistPath;
+// 根据 URL 判断该页面是否属于 canvip=1 的平台
+function isVipPlatformUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  const platforms = (vlistData && vlistData.platformlist) || [];
+  return platforms.some((p) => p.url && (p.url === url || url.startsWith(p.url)) && p.canvip === 1);
+}
+
+// 始终优先使用用户配置；新版默认配置的新增项在启动时增量合并进来
+function getPreferredVlistPath() {
+  if (fs.existsSync(userVlistPath)) return userVlistPath;
+  if (fs.existsSync(defaultVlistPath)) return defaultVlistPath;
   return null;
 }
 
@@ -160,6 +164,145 @@ function ensureUserVlistExists() {
   } catch (e) {
     console.error('[main] 初始化用户配置失败:', e);
   }
+}
+
+const vlistSignaturePath = path.join(app.getPath('userData'), 'vlist-default-signature.json');
+
+const keysById = (item) => (item && item.id ? [`id:${item.id}`] : []);
+const keysByNameOrUrl = (item) => {
+  if (!item || typeof item !== 'object') return [];
+  const keys = [];
+  if (item.name) keys.push(`name:${item.name}`);
+  if (item.url) keys.push(`url:${item.url}`);
+  return keys;
+};
+
+// 把默认配置里的新条目追加到用户配置，已有条目（含用户修改）完全保留
+function mergeArrayItems(defaultItems, userItems, keysOf) {
+  const target = Array.isArray(userItems) ? userItems : [];
+  const source = Array.isArray(defaultItems) ? defaultItems : [];
+  const seen = new Set();
+
+  for (const item of target) {
+    if (!item || typeof item !== 'object') continue;
+    for (const key of keysOf(item)) seen.add(key);
+  }
+
+  let added = 0;
+  for (const item of source) {
+    if (!item || typeof item !== 'object') continue;
+    const keys = keysOf(item);
+    if (!keys.length || keys.some((key) => seen.has(key))) continue;
+    target.push(JSON.parse(JSON.stringify(item)));
+    for (const key of keys) seen.add(key);
+    added++;
+  }
+  return { items: target, added };
+}
+
+// 老用户配置里有些线路 URL 被改成了裸域名（https://host），
+// 直接拼视频地址会变成 https://hosthttps://...，必然 ERR_CONNECTION_CLOSED。
+// 启动时按名称用默认配置里的正确 URL 修复这些条目。
+function repairMalformedVlistUrls(defaultContent) {
+  try {
+    const defaultData = JSON.parse(defaultContent);
+    const userRaw = fs.readFileSync(userVlistPath, 'utf-8');
+    const userData = JSON.parse(userRaw);
+    if (!defaultData || !userData || !Array.isArray(userData.list)) return;
+
+    const defaultsByName = new Map();
+    (Array.isArray(defaultData.list) ? defaultData.list : []).forEach((i) => {
+      if (i && i.name && i.url) defaultsByName.set(i.name, i.url);
+    });
+
+    const malformed = (u) => {
+      if (typeof u !== 'string' || !u) return false;
+      try {
+        const parsed = new URL(u);
+        return (!parsed.search || parsed.search === '?') && (!parsed.pathname || parsed.pathname === '/');
+      } catch (_) { return false; }
+    };
+
+    let repaired = 0;
+    userData.list.forEach((item) => {
+      if (!item || !malformed(item.url)) return;
+      const good = defaultsByName.get(item.name);
+      if (good && good !== item.url && !malformed(good)) {
+        item.url = good;
+        repaired += 1;
+      }
+    });
+    if (!repaired) return;
+
+    const backupDir = path.join(app.getPath('userData'), 'vlist-backups');
+    if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    fs.writeFileSync(path.join(backupDir, `vlist-preurlfix-${stamp}.json`), userRaw);
+    fs.writeFileSync(userVlistPath, JSON.stringify(userData, null, 2), 'utf-8');
+    console.log(`[main] 已修复 ${repaired} 条被改成裸域名的线路 URL`);
+  } catch (error) {
+    console.warn('[main] 修复线路 URL 失败:', error.message);
+  }
+}
+
+// 每次默认配置内容变化时合并一次，并记录签名，避免重复添加用户已删除的项
+function applyDefaultVlistAdditions(defaultContent) {
+  let previousSignature = null;
+  try {
+    previousSignature = JSON.parse(fs.readFileSync(vlistSignaturePath, 'utf-8')).signature;
+  } catch (_) { /* 首次运行或签名文件损坏 */ }
+
+  const signature = crypto.createHash('sha256').update(defaultContent).digest('hex');
+  if (previousSignature === signature) return;
+
+  let defaultData;
+  let userData;
+  try {
+    defaultData = JSON.parse(defaultContent);
+    userData = JSON.parse(fs.readFileSync(userVlistPath, 'utf-8'));
+  } catch (error) {
+    console.error('[main] 合并配置失败，使用原配置:', error);
+    return;
+  }
+  if (!defaultData || typeof defaultData !== 'object' || Array.isArray(defaultData)) return;
+  if (!userData || typeof userData !== 'object' || Array.isArray(userData)) userData = {};
+
+  // 新增的顶层字段直接补齐
+  for (const [key, value] of Object.entries(defaultData)) {
+    if (!(key in userData)) userData[key] = JSON.parse(JSON.stringify(value));
+  }
+
+  let added = 0;
+  let result;
+
+  result = mergeArrayItems(defaultData.categorylist, userData.categorylist, keysById);
+  userData.categorylist = result.items; added += result.added;
+
+  result = mergeArrayItems(defaultData.platformlist, userData.platformlist, keysByNameOrUrl);
+  userData.platformlist = result.items; added += result.added;
+
+  result = mergeArrayItems(defaultData.list, userData.list, keysByNameOrUrl);
+  userData.list = result.items; added += result.added;
+
+  if (added > 0) {
+    try {
+      const backupDir = path.join(app.getPath('userData'), 'vlist-backups');
+      if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      fs.writeFileSync(path.join(backupDir, `vlist-premerge-${stamp}.json`), fs.readFileSync(userVlistPath));
+    } catch (error) {
+      console.warn('[main] 合并前备份失败:', error.message);
+    }
+    fs.writeFileSync(userVlistPath, JSON.stringify(userData, null, 2), 'utf-8');
+    console.log(`[main] 已合并新版默认配置，新增 ${added} 项，用户原有修改已保留`);
+  } else {
+    console.log('[main] 默认配置无新增项，保留用户配置');
+  }
+
+  fs.writeFileSync(vlistSignaturePath, JSON.stringify({
+    signature,
+    appliedAt: new Date().toISOString(),
+  }, null, 2), 'utf-8');
 }
 
 // 读取 vlist.json 文件
@@ -181,8 +324,14 @@ function readVlistData() {
 let vlistData = null;
 let vlistJsonContent = '';
 
-// 初始化读取
+// 初始化读取：先合并新版默认配置中的新增项，再加载用户配置
 try {
+  ensureUserVlistExists();
+  if (fs.existsSync(defaultVlistPath)) {
+    const defaultContent = fs.readFileSync(defaultVlistPath, 'utf-8');
+    repairMalformedVlistUrls(defaultContent);
+    applyDefaultVlistAdditions(defaultContent);
+  }
   const filePath = getPreferredVlistPath();
   if (filePath) {
     vlistJsonContent = fs.readFileSync(filePath, 'utf-8');
@@ -214,6 +363,15 @@ function createWindow() {
 
   mainWindow.loadFile('index.html');
 
+  // 全屏时通知渲染进程隐藏底部状态条
+  const notifyFullscreen = (isFull) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send('app:fullscreen-changed', isFull);
+  };
+  mainWindow.on('enter-full-screen', () => notifyFullscreen(true));
+  mainWindow.on('leave-full-screen', () => notifyFullscreen(false));
+  if (mainWindow.isFullScreen()) notifyFullscreen(true);
+
   mainWindow.on('close', function (event) {
     if (!app.isQuitting) {
       event.preventDefault();
@@ -221,6 +379,12 @@ function createWindow() {
     }
   });
 }
+
+// 双击底部状态条时切换主窗口全屏
+ipcMain.on('window:toggle-fullscreen', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.setFullScreen(!mainWindow.isFullScreen());
+});
 
 function createTray() {
   tray = new Tray(path.join(__dirname, 'images/iconStatus@2x.png')); // 设置任务栏图标
@@ -291,13 +455,19 @@ function createTray() {
 
 // 监听渲染进程发来的 create-new-window 消息
 ipcMain.on('create-new-window', (event, newPageUrl, canShowVip) => {
-  console.log('[main] Creating new window for URL:', newPageUrl, 'canShowVip:', canShowVip);
+  console.log('[main] Creating new window for URL (IPC):', newPageUrl, 'canShowVip:', canShowVip);
+  if (!shouldHandlePopup(newPageUrl)) {
+    console.log('[main] 弹窗已由 webContents 路径处理，跳过重复创建');
+    return;
+  }
 
   // 使用 vipWindow.js 中的 openVipWindow 函数创建新窗口
   // 这样可以确保返回按钮和其他 VIP 功能在新窗口中也能正常工作
   const vlistArray = vlistData ? vlistData.list : [];
-  // 如果 canShowVip 未定义，默认为 true (兼容旧代码)
-  const showVip = canShowVip !== undefined ? canShowVip : true;
+  // 以弹窗 URL 是否属于 canvip=1 平台为准，避免 renderer 传来的状态过期
+  const showVip = vlistData && vlistData.platformlist
+    ? isVipPlatformUrl(newPageUrl)
+    : (canShowVip !== undefined ? canShowVip : true);
   const newWindow = openVipWindow(newPageUrl, vlistArray, { width: 1200, height: 800 }, showVip);
 
   // 可选：监听新窗口关闭事件
@@ -319,7 +489,11 @@ function initializeApp() {
   try {
     const s = session.fromPartition('persist:netease');
     const preflightHeadersMap = new Map();
-    const SAFARI_UA = '"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36';
+
+    // 统一浏览器身份：真实完整 Chrome 版本 + 客户端提示，避免站点判定版本过低
+    applyBrowserIdentity(s);
+
+    const SAFARI_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36';
     s.webRequest.onBeforeSendHeaders((details, callback) => {
       const url = details.url || '';
       const headers = details.requestHeaders || {};
@@ -389,20 +563,18 @@ function initializeApp() {
     console.warn('[main] setPermissionRequestHandler failed:', e);
   }
 
-  // 拦截所有 webview 的 window.open，统一用自定义尺寸创建窗口
+  // 在 webContents 层统一拦截 webview 弹窗，确保都会走 openVipWindow 注入 VIP 入口
   app.on('web-contents-created', (event, contents) => {
     try {
-      if (contents.getType && contents.getType() === 'webview') {
-        contents.setWindowOpenHandler(({ url }) => {
-          try {
-            console.log('[main] setWindowOpenHandler URL:', url);
-            openVipWindow(url, (vlistData && vlistData.list) || [], { width: 1200, height: 800 });
-          } catch (e) {
-            console.error('[main] create child window failed:', e);
-          }
-          return { action: 'deny' };
-        });
-      }
+      if (!contents.getType || contents.getType() !== 'webview') return;
+      contents.setWindowOpenHandler(({ url }) => {
+        console.log('[main] webview popup (webContents):', url);
+        if (/^https?:\/\//i.test(url || '') && shouldHandlePopup(url)) {
+          const list = vlistData ? vlistData.list : [];
+          openVipWindow(url, list, { width: 1200, height: 800 }, isVipPlatformUrl(url));
+        }
+        return { action: 'deny' };
+      });
     } catch (e) {
       console.warn('[main] web-contents-created hook error:', e);
     }
@@ -440,15 +612,39 @@ app.on('before-quit', () => {
 
 // 保存历史记录
 ipcMain.on('save-history', (event, data) => {
-  // 实现保存历史记录的逻辑
-  console.log('Saving history:', data);
-  // 兼容对象格式和字符串格式
-  const url = typeof data === 'object' ? data.url : data;
-  const title = typeof data === 'object' ? (data.title || '未知页面') : '未知页面';
-  // 添加新记录到历史
-  const timestamp = Date.now(); // 使用时间戳而非ISO字符串，更易于前端处理
-  historyData.unshift({ url, title, timestamp });
-  // 限制历史记录数量
+  const payload = (data && typeof data === 'object') ? data : { url: data };
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const now = Date.now();
+  const url = str(payload.url || payload.finalUrl || payload.requestedUrl);
+  if (!url) return;
+
+  // 导航事件只补全刚写入的记录，避免同一 URL 产生一堆只有主域名的重复项
+  if (payload.update && payload.requestedUrl) {
+    const idx = historyData.findIndex((h) => h.requestedUrl === payload.requestedUrl && now - h.timestamp < 60000);
+    if (idx !== -1) {
+      const old = historyData[idx];
+      historyData[idx] = Object.assign({}, old, {
+        finalUrl: str(payload.finalUrl) || old.finalUrl || old.url,
+        title: str(payload.title) || old.title,
+        line: str(payload.line) || old.line || '',
+        sourceUrl: str(payload.sourceUrl) || old.sourceUrl || '',
+        updatedAt: now
+      });
+      saveHistory();
+      return;
+    }
+  }
+
+  historyData.unshift({
+    url,
+    title: str(payload.title) || '未知页面',
+    requestedUrl: str(payload.requestedUrl) || url,
+    finalUrl: str(payload.finalUrl),
+    sourceUrl: str(payload.sourceUrl),
+    line: str(payload.line),
+    kind: str(payload.kind),
+    timestamp: now
+  });
   if (historyData.length > 100) {
     historyData = historyData.slice(0, 100);
   }
@@ -512,21 +708,10 @@ ipcMain.on('open-history-window', () => {
   console.log('[main] 历史记录文件路径:', historyFilePath);
   historyWindow.loadFile(historyFilePath);
 
-  // 可选：打开开发者工具以便调试
-  // historyWindow.webContents.openDevTools();
-
   // 监听窗口关闭事件
   historyWindow.on('closed', () => {
     console.log('[main] 历史记录窗口已关闭');
   });
-});
-
-// 处理返回按钮事件
-ipcMain.on('go-back', (event) => {
-  if (mainWindow) {
-    // 通过IPC通知主窗口返回
-    mainWindow.webContents.send('go-back');
-  }
 });
 
 // 获取 vlist.json 内容
@@ -556,50 +741,6 @@ ipcMain.on('get-default-vlist-content', (event) => {
   }
 });
 
-// ---------------- 解析线路测速 ----------------
-// 在后台隐藏窗口中跑，不影响用户当前页面
-ipcMain.on('speed:start', (event, opts = {}) => {
-  try {
-    if (isSpeedTestRunning()) {
-      try { event.sender.send('speed:busy', {}); } catch (_) { }
-      return;
-    }
-    const data = readVlistData();
-    const list = (data && Array.isArray(data.list)) ? data.list : [];
-    const state = startSpeedTest({
-      list,
-      videos: opts.videos || DEFAULT_SAMPLES,
-      concurrency: opts.concurrency || 2,
-      timeout: opts.timeout || 20,
-      wait: opts.wait || 12,
-      onProgress: (p) => {
-        try { event.sender.send('speed:progress', p); } catch (_) { }
-      },
-      onDone: (payload) => {
-        // 完整跑完（非中断）才写入本地缓存
-        try { if (!payload || !payload.cancelled) speedHistory.save(app, payload); } catch (_) { }
-        try { event.sender.send('speed:done', payload); } catch (_) { }
-      },
-    });
-  } catch (error) {
-    console.error('[main] speed test failed:', error);
-    try { event.sender.send('speed:done', { summary: [], results: [], elapsedMs: 0, error: error.message }); } catch (_) { }
-  }
-});
-
-ipcMain.on('speed:cancel', () => {
-  try { cancelSpeedTest(); } catch (_) { /* ignore */ }
-});
-
-// 读取/清除本地测速结果缓存
-ipcMain.handle('speed:history:get', () => {
-  try { return speedHistory.read(app); } catch (_) { return null; }
-});
-
-ipcMain.on('speed:history:clear', () => {
-  try { speedHistory.clear(app); } catch (_) { /* ignore */ }
-});
-
 // 用系统默认浏览器打开指定地址（VIP 浮层的 🌐 按钮）
 ipcMain.on('open-external', (_event, url) => {
   try {
@@ -619,6 +760,28 @@ ipcMain.on('save-vlist-content', (event, content) => {
     const userDataDir = app.getPath('userData');
     if (!fs.existsSync(userDataDir)) {
       fs.mkdirSync(userDataDir, { recursive: true });
+    }
+
+    // 留痕：覆盖前备份旧配置，并记录本次修改
+    try {
+      const backupDir = path.join(userDataDir, 'vlist-backups');
+      if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
+      if (fs.existsSync(userVlistPath)) {
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        fs.writeFileSync(path.join(backupDir, `vlist-${stamp}.json`), fs.readFileSync(userVlistPath));
+        const backups = fs.readdirSync(backupDir).filter((f) => f.endsWith('.json')).sort();
+        while (backups.length > 10) fs.unlinkSync(path.join(backupDir, backups.shift()));
+      }
+      const logPath = path.join(userDataDir, 'vlist-edit-log.json');
+      let log = [];
+      try {
+        const saved = JSON.parse(fs.readFileSync(logPath, 'utf-8'));
+        if (Array.isArray(saved)) log = saved;
+      } catch (_) { /* 首次写入或文件损坏时重建 */ }
+      log.push({ time: new Date().toISOString(), lines: Array.isArray(parsed.list) ? parsed.list.length : 0 });
+      fs.writeFileSync(logPath, JSON.stringify(log.slice(-50), null, 2), 'utf-8');
+    } catch (backupError) {
+      console.warn('[main] 备份配置失败，继续保存:', backupError.message);
     }
 
     // 保存到用户数据目录

@@ -9,6 +9,7 @@
 
 | 更新日期 | 更新内容 |
 | ---- | --- |
+|2026-12-03| 1. 1.1.8版本发布 2. 更新多个vip解析url并去除失效url  </br> |
 |2026-09-29| 1. 1.1.7版本发布 2. 更新多个vip解析url 3. 支持测试vip解析地址 4. 支持用浏览器打开页面 </br> |
 |2026-05-07| 1. 1.1.6版本发布 2. 解决bilibili多次弹框后没有“vip”入口问题 </br> |
 |2026-01-17| 1. 修复“编辑”渠道后保存不了问题 2.渠道过多，增加筛选功能 </br> |
@@ -49,11 +50,11 @@
 
 ## 下载安装地址：
 
-**v1.1.7** 版本 (支持自定义源和顺序)
-* [Mac(Apple芯片)](https://github.com/iodefog/VipVideo/releases/download/1.1.7/VipVideo-1.1.7-arm64-mac.zip)
-* [Mac(Inter)](https://github.com/iodefog/VipVideo/releases/download/1.1.7/VipVideo-1.1.7-mac.zip)
-* [Windows版本 64位](https://github.com/iodefog/VipVideo/releases/download/1.1.7/VipVideo-1.1.7-64.exe.zip)
-* [Windows版本 32位](https://github.com/iodefog/VipVideo/releases/download/1.1.7/VipVideo-1.1.7-32.exe.zip)
+**v1.1.8** 版本 (支持自定义源和顺序)
+* [Mac(Apple芯片)](https://github.com/iodefog/VipVideo/releases/download/1.1.8/VipVideo-1.1.8-arm64-mac.zip)
+* [Mac(Inter)](https://github.com/iodefog/VipVideo/releases/download/1.1.8/VipVideo-1.1.8-mac.zip)
+* [Windows版本 64位](https://github.com/iodefog/VipVideo/releases/download/1.1.8/VipVideo-1.1.8-64.exe.zip)
+* [Windows版本 32位](https://github.com/iodefog/VipVideo/releases/download/1.1.8/VipVideo-1.1.8-32.exe.zip)
 
 百度网盘下载地址：
 * 链接: https://pan.baidu.com/s/1oM922clCSNCVo-bTzXwpGw?pwd=be9f 提取码: be9f

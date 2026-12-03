@@ -4,7 +4,9 @@ cd /d "%~dp0"
 
 echo ==========================================
 echo  VipVideo Windows 打包（Windows 本机运行）
-echo  默认架构: x64 (64位)
+echo  产出 2 个独立架构包，分目录存放：
+echo    dist\win-x64\   64 位
+echo    dist\win-ia32\  32 位（Electron 43.7.5）
 echo  格式: NSIS 安装包 + Portable 便携版
 echo ==========================================
 
@@ -36,36 +38,40 @@ if not exist "node_modules\electron-builder" (
   )
 )
 
+if exist "dist\win-x64" rmdir /s /q "dist\win-x64"
+if exist "dist\win-ia32" rmdir /s /q "dist\win-ia32"
 if exist "dist\win-unpacked" rmdir /s /q "dist\win-unpacked"
 if exist "dist\win-ia32-unpacked" rmdir /s /q "dist\win-ia32-unpacked"
 del /q "dist\*.exe" 2>nul
 del /q "dist\*.exe.blockmap" 2>nul
 
 echo.
-if "%BUILD_IA32%"=="1" (
-  echo 开始打包 x64 + ia32（32位）...
-  echo 注意: Electron 44 已不再提供 win32-ia32 二进制，32 位打包会失败
-  call npx electron-builder --win --x64 --ia32 --publish never
-  if errorlevel 1 (
-    echo.
-    echo [警告] 32 位打包失败，回退为仅打包 64 位
-    call npx electron-builder --win --x64 --publish never
-  )
-) else (
-  echo 开始打包 x64（如需尝试 32 位，先执行 set BUILD_IA32=1）...
-  call npx electron-builder --win --x64 --publish never
-)
-
+echo [1/2] 打包 64 位 (x64)...
+call npx electron-builder --win --x64 --publish never
 if errorlevel 1 (
-  echo.
-  echo [错误] 打包失败
+  echo [错误] 64 位打包失败
   pause
   exit /b 1
+)
+if not exist "dist\win-x64" mkdir "dist\win-x64"
+for %%f in ("dist\*.exe" "dist\*.exe.blockmap") do move /y "%%f" "dist\win-x64\" >nul
+
+echo.
+echo [2/2] 打包 32 位 (ia32)，使用 Electron 43.7.5...
+call npx electron-builder --win --ia32 --config.electronVersion=43.7.5 --publish never
+if errorlevel 1 (
+  echo [警告] 32 位打包失败，64 位产物不受影响
+) else (
+  if not exist "dist\win-ia32" mkdir "dist\win-ia32"
+  for %%f in ("dist\*.exe" "dist\*.exe.blockmap") do move /y "%%f" "dist\win-ia32\" >nul
 )
 
 echo.
 echo 产物列表:
-dir /b dist\*.exe 2>nul
+echo [64位] dist\win-x64\
+dir /b "dist\win-x64\*.exe" 2>nul
+echo [32位] dist\win-ia32\
+dir /b "dist\win-ia32\*.exe" 2>nul
 echo.
 echo 已打开 dist 目录
 start "" dist
