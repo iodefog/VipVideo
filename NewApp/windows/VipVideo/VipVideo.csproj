@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- PerMonitorV2：由 ApplicationConfiguration.Initialize() 在启动时调用 SetHighDpiMode，
+         避免高 DPI 下窗口被虚拟化变小。不要同时用 manifest 声明 DPI（WinForms SDK 会剥离并警告 WFAC010）。 -->
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>VipVideo</AssemblyName>
+    <RootNamespace>VipVideo</RootNamespace>
+    <ApplicationIcon>..\..\shared\icons\icon.ico</ApplicationIcon>
+    <Version>1.1.9</Version>
+    <PublishTrimmed>false</PublishTrimmed>
+    <SelfContained>false</SelfContained>
+    <!-- 允许在 macOS/Linux 上交叉编译 Windows 目标 -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- 发布包不需要调试符号与 XML 文档 -->
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2792.45" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+  </ItemGroup>
+
+  <!-- Web 前端资源：从 NewApp/web 与 shared 链接进来，构建时复制到输出目录 -->
+  <ItemGroup>
+    <Content Include="..\..\web\index.html" Link="web\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\web\history.html" Link="web\history.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\web\styles.css" Link="web\styles.css" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\web\bridge.js" Link="web\bridge.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\web\renderer.js" Link="web\renderer.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\web\ui-interaction.js" Link="web\ui-interaction.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\web\vip-inject.js" Link="web\vip-inject.js" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\shared\vlist.json" Link="web\vlist.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\shared\icons\icon.png" Link="icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\shared\icons\icon.ico" Link="icon.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

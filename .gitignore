@@ -4,7 +4,10 @@
 
 ## Build generated
 DerivedData/
+**/bin/**
+**/obj/**
 **/release/**
+**/dist/**
 
 ## Various settings
 *.pbxuser

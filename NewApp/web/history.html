@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>操作记录</title>
+  <style>
+    :root {
+      --vv-surface: #ffffff;
+      --vv-surface-subtle: #f7f8fa;
+      --vv-border: #dfe3e8;
+      --vv-text: #23272e;
+      --vv-muted: #6b7280;
+      --vv-ink: #2c3e50;
+      --vv-accent: #1890ff;
+      --vv-accent-hover: #40a9ff;
+      --vv-accent-soft: #e8f3ff;
+      --vv-danger: #ff4d4f;
+      --vv-radius: 8px;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+      background-color: var(--vv-surface-subtle);
+      color: var(--vv-text);
+      padding: 20px;
+      max-width: 800px;
+      margin: 0 auto;
+    }
+    
+    .container {
+      background: var(--vv-surface);
+      border: 1px solid var(--vv-border);
+      border-radius: var(--vv-radius);
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+      overflow: hidden;
+    }
+    
+    .header {
+      padding: 20px;
+      background: var(--vv-ink);
+      color: var(--vv-surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .header h1 {
+      font-size: 24px;
+      font-weight: 600;
+    }
+    
+    .actions {
+      display: flex;
+      gap: 10px;
+    }
+    
+    button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: var(--vv-radius);
+      cursor: pointer;
+      font-size: 14px;
+      transition: background-color 0.15s ease-out, border-color 0.15s ease-out, box-shadow 0.15s ease-out;
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--vv-accent);
+      outline-offset: 2px;
+    }
+    
+    .back-button {
+      background: var(--vv-accent);
+      color: var(--vv-surface);
+    }
+    
+    .back-button:hover {
+      background: var(--vv-accent-hover);
+    }
+    
+    .clear-button {
+      background: var(--vv-danger);
+      color: var(--vv-surface);
+    }
+    
+    .clear-button:hover {
+      background: #cf3a3c;
+    }
+    
+    .content {
+      padding: 20px;
+    }
+    
+    .loading {
+      text-align: center;
+      padding: 40px;
+      color: var(--vv-muted);
+    }
+    
+    .no-history {
+      text-align: center;
+      padding: 40px;
+      color: var(--vv-muted);
+    }
+    
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 60vh;
+      overflow-y: auto;
+    }
+    
+    .history-item {
+      padding: 16px;
+      border: 1px solid var(--vv-border);
+      border-radius: var(--vv-radius);
+      cursor: pointer;
+      transition: background-color 0.15s ease-out, border-color 0.15s ease-out;
+      background: var(--vv-surface-subtle);
+    }
+    
+    .history-item:hover {
+      border-color: var(--vv-accent);
+      background: var(--vv-accent-soft);
+    }
+    
+    .history-title {
+      font-weight: 600;
+      margin-bottom: 4px;
+      color: var(--vv-ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    
+    .history-line {
+      display: inline-block;
+      font-size: 12px;
+      color: var(--vv-accent);
+      background: var(--vv-accent-soft);
+      border-radius: var(--vv-radius-sm);
+      padding: 1px 6px;
+      margin-bottom: 6px;
+    }
+
+    .history-url {
+      font-size: 13px;
+      color: var(--vv-muted);
+      white-space: normal;
+      word-break: break-all;
+      margin-bottom: 4px;
+      line-height: 1.5;
+    }
+
+    .history-label {
+      color: var(--vv-ink);
+      font-weight: 600;
+      margin-right: 4px;
+    }
+    
+    .history-time {
+      font-size: 12px;
+      color: var(--vv-muted);
+    }
+    
+    /* 滚动条样式 */
+    .history-list::-webkit-scrollbar {
+      width: 6px;
+    }
+    
+    .history-list::-webkit-scrollbar-track {
+      background: var(--vv-surface-subtle);
+      border-radius: 3px;
+    }
+    
+    .history-list::-webkit-scrollbar-thumb {
+      background: var(--vv-border);
+      border-radius: 3px;
+    }
+    
+    .history-list::-webkit-scrollbar-thumb:hover {
+      background: #c4ccd6;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>操作记录</h1>
+      <div class="actions">
+        <button class="back-button" id="backButton">返回</button>
+        <button class="clear-button" id="clearButton">清空记录</button>
+      </div>
+    </div>
+    <div class="content">
+      <div id="loading" class="loading">加载中...</div>
+      <div id="noHistory" class="no-history" style="display: none;">
+        暂无操作记录
+      </div>
+      <div id="historyList" class="history-list" style="display: none;"></div>
+    </div>
+  </div>
+
+  <script src="bridge.js"></script>
+  <script>
+    // 通过原生桥接层与宿主通信（macOS Swift / Windows WebView2）
+    const { ipcRenderer } = window.nativeBridge;
+    
+    // 加载历史记录数据
+    function loadHistoryData() {
+      console.log('请求加载历史记录');
+      ipcRenderer.send('get-history');
+      
+      // 添加超时处理，确保加载状态总能隐藏
+      setTimeout(() => {
+        const loading = document.getElementById('loading');
+        if (loading.style.display !== 'none') {
+          console.warn('加载历史记录超时');
+          loading.style.display = 'none';
+          document.getElementById('noHistory').style.display = 'block';
+        }
+      }, 5000); // 5秒超时
+    }
+    
+    // 渲染历史记录
+    function renderHistory(data) {
+      const historyList = document.getElementById('historyList');
+      const loading = document.getElementById('loading');
+      const noHistory = document.getElementById('noHistory');
+      
+      loading.style.display = 'none';
+      
+      if (!data || data.length === 0) {
+        noHistory.style.display = 'block';
+        historyList.style.display = 'none';
+        return;
+      }
+      
+      noHistory.style.display = 'none';
+      historyList.style.display = 'flex';
+      historyList.innerHTML = '';
+      
+      // 按时间倒序排列
+      data.sort((a, b) => b.timestamp - a.timestamp);
+      
+      const escapeHtml = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+
+      data.forEach(item => {
+        const historyItem = document.createElement('div');
+        historyItem.className = 'history-item';
+        
+        // 格式化时间
+        const date = new Date(item.timestamp);
+        const formattedTime = date.toLocaleString('zh-CN', {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+
+        const line = item.line || (item.kind === 'parser' ? '解析线路' : '');
+        const requestedUrl = item.requestedUrl || item.url || '';
+        const sourceUrl = item.sourceUrl || '';
+        const finalUrl = item.finalUrl || '';
+        const urlParts = [];
+        if (sourceUrl && sourceUrl !== requestedUrl) {
+          urlParts.push(`<div class="history-url"><span class="history-label">解析前：</span>${escapeHtml(sourceUrl)}</div>`);
+        }
+        urlParts.push(`<div class="history-url"><span class="history-label">加载：</span>${escapeHtml(requestedUrl)}</div>`);
+        if (finalUrl && finalUrl !== requestedUrl) {
+          urlParts.push(`<div class="history-url"><span class="history-label">最终：</span>${escapeHtml(finalUrl)}</div>`);
+        }
+        
+        historyItem.innerHTML = `
+          ${line ? `<div class="history-line">${escapeHtml(line)}</div>` : ''}
+          <div class="history-title">${escapeHtml(item.title || 'Unknown Page')}</div>
+          ${urlParts.join('')}
+          <div class="history-time">${formattedTime}</div>
+        `;
+        
+        historyItem.addEventListener('click', () => {
+          ipcRenderer.send('load-url', { url: requestedUrl, title: item.title });
+        });
+        
+        historyList.appendChild(historyItem);
+      });
+    }
+    
+    // 清空历史记录
+    function clearHistory() {
+      if (confirm('确定要清空所有操作记录吗？')) {
+        ipcRenderer.send('clear-history');
+      }
+    }
+    
+    // 关闭当前记录窗口，回到主窗口
+    function goBack() {
+      window.close();
+    }
+    
+    // 事件监听
+    document.addEventListener('DOMContentLoaded', () => {
+      // 加载历史记录
+      loadHistoryData();
+      
+      // 绑定按钮事件
+      document.getElementById('backButton').addEventListener('click', goBack);
+      document.getElementById('clearButton').addEventListener('click', clearHistory);
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') window.close();
+      });
+      
+      // 监听历史记录数据响应
+      ipcRenderer.once('history-data', (event, data) => {
+        console.log('Received history data:', data);
+        renderHistory(data);
+      });
+      
+      // 监听历史记录错误响应
+      ipcRenderer.once('history-error', (event, error) => {
+        console.error('Failed to load history:', error);
+        const loading = document.getElementById('loading');
+        loading.style.display = 'none';
+        document.getElementById('noHistory').style.display = 'block';
+      });
+      
+      // 监听清空历史记录成功响应
+      ipcRenderer.on('history-cleared', () => {
+        console.log('History cleared successfully');
+        renderHistory([]);
+        alert('操作记录已清空！');
+      });
+      
+      // 监听清空历史记录错误响应
+      ipcRenderer.on('history-clear-error', (event, error) => {
+        console.error('Failed to clear history:', error);
+        alert('清空记录失败：' + error);
+      });
+    });
+  </script>
+</body>
+</html>

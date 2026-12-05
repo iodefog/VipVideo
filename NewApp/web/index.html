@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VIP Video</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body class="native-shell">
+  <!--
+    原生内容视图占位区。原生宿主（Swift WKWebView / C# WebView2）会在同一区域
+    叠加一个原生 webview 承载第三方站点；此处的 div 仅用于布局定位。
+    renderer.js 通过 window.nativeBridge.webview 与其通信。
+  -->
+  <div id="webview-container">
+    <div id="webview"></div>
+  </div>
+  <div id="button-container">
+    <div class="toolbar-group toolbar-group--browse">
+      <button id="before-button" class="nav-button" type="button" title="向左查看更多平台"
+        aria-label="向左查看更多平台">‹</button>
+      <div id="platform-buttons"></div>
+      <button id="more-button" class="nav-button" type="button" title="向右查看更多平台"
+        aria-label="向右查看更多平台">›</button>
+    </div>
+    <div class="toolbar-group toolbar-group--manage">
+      <button id="filter-button" type="button">筛选</button>
+      <button id="custom-button" type="button">编辑</button>
+      <button id="history-button" type="button">历史</button>
+    </div>
+    <div class="toolbar-group toolbar-group--system">
+      <button id="update-button" type="button">升级</button>
+    </div>
+    <!-- <button id="devtools-button" type="button" title="切换 WebView DevTools (Ctrl/Cmd+Shift+I 或 F12)">DevTools</button> -->
+  </div>
+  <script src="bridge.js"></script>
+  <script src="renderer.js"></script>
+  <script src="ui-interaction.js"></script>
+</body>
+
+</html>
