@@ -35,6 +35,21 @@
     ],
     "platformlist": [
         {
+            "name": "红果",
+            "url": "https://hongguoduanju.com/?tab=feed",
+            "category": "drama"
+        },
+        {
+            "name": "河马",
+            "url": "https://www.kuaikaw.cn/browse",
+            "category": "drama"
+        },
+        {
+            "name": "瓜子短剧",
+            "url": "https://gz360.tv/shortMovie?micro_type=1&movie_entrance=%E7%9F%AD%E5%89%A7",
+            "category": "drama"
+        },
+        {
             "name": "CCTV",
             "url": "http://tv.cctv.com/live/cctv5/",
             "category": "tv"
@@ -50,7 +65,7 @@
             "canvip": 1,
             "url": "https://www.iqiyi.com/",
             "category": "video"
-        },
+        },        
         {
             "name": "芒果",
             "canvip": 1,
@@ -172,11 +187,6 @@
         {
             "name": "Boju",
             "url": "https://ysxq.cc/vodshow/60-----------.html",
-            "category": "drama"
-        },
-        {
-            "name": "瓜子短剧",
-            "url": "https://gz360.tv/shortMovie?micro_type=1&movie_entrance=%E7%9F%AD%E5%89%A7",
             "category": "drama"
         },
         {
