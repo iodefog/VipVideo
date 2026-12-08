@@ -35,6 +35,21 @@
     ],
     "platformlist": [
         {
+            "name": "红果",
+            "url": "https://hongguoduanju.com/?tab=feed",
+            "category": "drama"
+        },
+        {
+            "name": "河马",
+            "url": "https://www.kuaikaw.cn/browse",
+            "category": "drama"
+        },
+        {
+            "name": "瓜子短剧",
+            "url": "https://gz360.tv/shortMovie?micro_type=1&movie_entrance=%E7%9F%AD%E5%89%A7",
+            "category": "drama"
+        },
+        {
             "name": "CCTV",
             "url": "http://tv.cctv.com/live/cctv5/",
             "category": "tv"
@@ -50,7 +65,7 @@
             "canvip": 1,
             "url": "https://www.iqiyi.com/",
             "category": "video"
-        },
+        },        
         {
             "name": "芒果",
             "canvip": 1,
@@ -105,34 +120,9 @@
             "category": "music"
         },
         {
-            "name": "漫岛",
-            "url": "https://www.mddm.tv/",
-            "category": "video"
-        },
-        {
-            "name": "美剧",
-            "url": "https://mjw21.com/",
-            "category": "video"
-        },
-        {
             "name": "韩剧",
             "url": "https://www.kan.cc/",
             "category": "video"
-        },
-        {
-            "name": "日剧",
-            "url": "http://www.wwmulu.com/",
-            "category": "video"
-        },
-        {
-            "name": "铜钟音乐",
-            "url": "https://tonzhon.whamon.com/",
-            "category": "music"
-        },
-        {
-            "name": "九酷音乐",
-            "url": "https://www.9ku.com/",
-            "category": "music"
         },
         {
             "name": "送歌网",
@@ -151,12 +141,7 @@
         },
         {
             "name": "大师兄影视",
-            "url": "https://dsxys.pro/",
-            "category": "video"
-        },
-        {
-            "name": "天空影视",
-            "url": "https://www.yskj1.com/",
+            "url": "https://dsxys.com/",
             "category": "video"
         },
         {
@@ -202,11 +187,6 @@
         {
             "name": "Boju",
             "url": "https://ysxq.cc/vodshow/60-----------.html",
-            "category": "drama"
-        },
-        {
-            "name": "瓜子短剧",
-            "url": "https://gz360.tv/shortMovie?micro_type=1&movie_entrance=%E7%9F%AD%E5%89%A7",
             "category": "drama"
         },
         {

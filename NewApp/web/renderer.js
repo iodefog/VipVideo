@@ -876,10 +876,8 @@ ipcRenderer.on('vlist-content', (event, content) => {
 
 // 监听默认配置内容响应
 ipcRenderer.on('default-vlist-content', (event, content) => {
-  const textarea = document.getElementById('vlist-textarea');
-  if (confirm('确定要重置为默认配置吗？当前未保存的修改将丢失。')) {
-    textarea.value = content;
-    document.getElementById('error-message').textContent = '已加载默认配置，请点击保存以应用。';
+  if (confirm('确定要重置为默认配置吗？当前配置将被覆盖，此操作不可撤销。')) {
+    ipcRenderer.send('save-vlist-content', content);
   }
 });
 

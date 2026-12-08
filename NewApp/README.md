@@ -20,7 +20,7 @@
 | 界面分层 | 底层内容 WebView + 上层透明 UI WebView；`PassThroughWebView` + `ui-interaction.js` 实现浮层可点、内容区点击穿透 |
 | 脚本注入时机 | macOS `WKWebView.configuration` 是创建时 copy，所有 userScript/handler 必须在创建**前**注入（已按此修正） |
 | 应用入口 | 纯代码 Swift app 用显式 `main.swift` 设置 delegate（`@main` 在 swiftc 直接编译时不会正确设置 delegate，曾导致无窗口） |
-| 内置配置 | `vlist.json` 位于 `Resources/web/`，`ConfigStore` 用 `subdirectory:"web"` 查找 |
+| 内置配置 | 唯一来源为 `shared/vlist.json`，构建时复制到 `Resources/web/`（macOS）或 `web/`（Windows），`ConfigStore` 从 `web/` 读取 |
 | VIP 注入 | `vip-inject.js` 在 WebView 创建前作为 userScript 注入（子窗口同理） |
 | 全屏/历史/多窗 | 事件推送与 Electron 对齐；子窗口关闭回调避免 5 窗上限卡死 |
 
@@ -38,10 +38,9 @@ NewApp/
 │   ├── styles.css              # 主题与布局（原样复用）
 │   ├── bridge.js               # 平台无关桥接层（模拟 Electron API）
 │   ├── renderer.js             # 主界面逻辑（仅替换了 require('electron') 与 webview 来源）
-│   ├── vip-inject.js           # 内容页注入脚本（VIP 浮层 + UA 伪装 + 多线路增强）
-│   └── vlist.json              # 默认配置副本
+│   └── vip-inject.js           # 内容页注入脚本（VIP 浮层 + UA 伪装 + 多线路增强）
 ├── shared/
-│   ├── vlist.json              # 默认配置（站点分类 / 平台 / 解析线路）
+│   ├── vlist.json              # 默认配置唯一来源（站点分类 / 平台 / 解析线路）
 │   ├── import-old-data.sh      # 旧数据导入说明
 │   └── icons/                  # 从 Electron 版迁移的图标（单一来源）
 │       ├── icon.icns           # macOS App 图标（Finder / Dock）
