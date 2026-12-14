@@ -74,7 +74,7 @@ public sealed class MainForm : Form
             OpenExternal,
             OpenVipWindow,
             url => _activeUrl = url,
-            InjectVipIntoContent,
+            (listJson, canVip) => _ = InjectVipIntoContentAsync(listJson, canVip),
             SetUiExpanded,
             SetToolbarHeight
         );
@@ -170,13 +170,24 @@ public sealed class MainForm : Form
 
     public async Task InitializeAsync()
     {
-        var env = await CoreWebView2Environment.CreateAsync();
+        // 放行无声外的自动播放：快手/红果等短视频流依赖自动播放，WebView2 默认策略会
+        // 拦截有声音的自动播放（macOS 侧已用 mediaTypesRequiringUserActionForPlayback=[] 放开）。
+        var webViewOptions = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+        var env = await CoreWebView2Environment.CreateAsync(options: webViewOptions);
         await _uiWeb.EnsureCoreWebView2Async(env);
         await _contentWeb.EnsureCoreWebView2Async(env);
 
         // UA 伪装
         _uiWeb.CoreWebView2.Settings.UserAgent = BrowserIdentity.SafariUa;
         _contentWeb.CoreWebView2.Settings.UserAgent = BrowserIdentity.SafariUa;
+
+        // 内容页注入脚本只注册一次，且必须在首次导航之前完成。
+        // WKWebView / WebView2 的 AddScriptToExecuteOnDocumentCreated 是"追加"语义：
+        // 原先在每次 NavigationCompleted 里调用，导航几次就会叠加几份 vip-inject.js，
+        // 反复 defineProperty(userAgentData) + 重复 hook XHR/fetch，第三方风控据此
+        // 判定为自动化，表现为"一直验证/验证失败(error:ns3zAe)"。
+        // 后续如需刷新配置，只更新 __VIP_CONFIG__，不再重复注册脚本。
+        await InjectVipIntoContentAsync(LastVipListJson, LastCanShowVip);
 
         // UI WebView 桥接
         _uiWeb.CoreWebView2.WebMessageReceived += _bridge.OnWebMessage;
@@ -192,7 +203,8 @@ public sealed class MainForm : Form
             _bridge.Emit("webview:did-navigate", new { url, canGoBack = core.CanGoBack });
             _bridge.Emit("webview:page-title-updated", new { title = core.DocumentTitle });
             _bridge.Emit("webview:dom-ready", null);
-            InjectVipIntoContent(LastVipListJson, LastCanShowVip);
+            // 不再重复注册注入脚本；配置刷新走 InjectVipIntoContentAsync 内的
+            // remove + add，保证任意时刻内容 WebView 只有一份 vip-inject.js。
         };
         _contentWeb.CoreWebView2.SourceChanged += (_, _) =>
         {
@@ -224,18 +236,59 @@ public sealed class MainForm : Form
         ApplyWebViewBounds();
     }
 
-    // VIP 注入状态（由 renderer 的 openVipWindow/vip:inject 更新）
+    // VIP 注入状态（由 renderer 的 vip:inject 更新）
     private string LastVipListJson = "[]";
     private bool LastCanShowVip = true;
+    // 已注册的文档脚本 id：重新注册前先移除旧脚本，保证内容 WebView 始终只有一份。
+    private string? _vipScriptId;
+    private readonly SemaphoreSlim _vipScriptGate = new(1, 1);
 
-    private void InjectVipIntoContent(string listJson, bool canShowVip)
+    private async Task InjectVipIntoContentAsync(string listJson, bool canShowVip)
     {
         LastVipListJson = listJson;
         LastCanShowVip = canShowVip;
-        var configScript = BrowserIdentity.BuildVipConfigScript(listJson, canShowVip);
-        var childBridge = BrowserIdentity.BuildChildBridgeScript();
+
+        var core = _contentWeb.CoreWebView2;
+        if (core == null) return;
+
+        // 先读资源：缺失时保留已在工作的旧脚本，不进入 remove/add 流程
         var injectSource = LoadWebResource("vip-inject.js");
-        _ = _contentWeb.CoreWebView2?.AddScriptToExecuteOnDocumentCreatedAsync(configScript + "\n" + childBridge + "\n" + injectSource);
+        if (string.IsNullOrEmpty(injectSource))
+        {
+            System.Diagnostics.Debug.WriteLine("[VipVideo] vip-inject.js 读取失败，跳过注入");
+            return;
+        }
+
+        await _vipScriptGate.WaitAsync().ConfigureAwait(true);
+        try
+        {
+            if (_vipScriptId != null)
+            {
+                // RemoveScriptToExecuteOnDocumentCreated 的脚本在 CoreWebView2 生命周期内
+                // 一直有效（直到被移除或 CoreWebView2 关闭）。若移除失败却继续 Add，会叠加
+                // 两份注入脚本——这正是"一直验证"的根因。因此失败时保留旧脚本、放弃本次
+                // 配置刷新，保证任意时刻至多一份。
+                try
+                {
+                    core.RemoveScriptToExecuteOnDocumentCreated(_vipScriptId);
+                    _vipScriptId = null;
+                }
+                catch
+                {
+                    System.Diagnostics.Debug.WriteLine("[VipVideo] 移除旧注入脚本失败，保留原脚本");
+                    return;
+                }
+            }
+
+            var configScript = BrowserIdentity.BuildVipConfigScript(listJson, canShowVip);
+            var childBridge = BrowserIdentity.BuildChildBridgeScript();
+            _vipScriptId = await core.AddScriptToExecuteOnDocumentCreatedAsync(
+                configScript + "\n" + childBridge + "\n" + injectSource);
+        }
+        finally
+        {
+            _vipScriptGate.Release();
+        }
     }
 
     private void OnWebResourceRequested(object? sender, CoreWebView2WebResourceRequestedEventArgs e)

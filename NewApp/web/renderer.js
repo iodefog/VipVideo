@@ -253,10 +253,39 @@ webview.addEventListener('touchend', (e) => {
   }
 });
 
+// 从 URL 取主机名（失败返回空串）
+function urlHost(url) {
+  try { return new URL(url).hostname.toLowerCase(); } catch (_) { return ''; }
+}
+
+// 取可注册主域：example.com -> example.com，example.com.cn -> example.com.cn
+function registrableDomain(host) {
+  const parts = String(host || '').split('.').filter(Boolean);
+  if (parts.length < 2) return parts.join('');
+  const secondLevel = { com: 1, net: 1, org: 1, gov: 1, edu: 1, co: 1, ac: 1 };
+  const n = parts.length >= 3 && secondLevel[parts[parts.length - 2]] ? 3 : 2;
+  return parts.slice(-n).join('.');
+}
+
+// 按 URL 找平台配置：先按原样/前缀（保留带路径配置的区分），再按精确 host，
+// 最后才按主域兜底且仅当该主域下只有一个平台——避免 v.qq.com 与 y.qq.com 串台。
+function findPlatformForUrl(url) {
+  const platforms = (vlistData && vlistData.platformlist) || [];
+  if (!url) return null;
+  const byPrefix = platforms.find((p) => p.url && (p.url === url || url.startsWith(p.url)));
+  if (byPrefix) return byPrefix;
+  const host = urlHost(url);
+  if (!host) return null;
+  const byHost = platforms.find((p) => urlHost(p.url) === host);
+  if (byHost) return byHost;
+  const domain = registrableDomain(host);
+  const sameDomain = platforms.filter((p) => registrableDomain(urlHost(p.url)) === domain);
+  return sameDomain.length === 1 ? sameDomain[0] : null;
+}
+
 // 根据当前 URL 判断是否为支持 VIP 的平台，统一控制 VIP 入口
 function updateVipEntryForUrl(url) {
-  const platforms = (vlistData && vlistData.platformlist) || [];
-  const platform = platforms.find((p) => p.url && url && (p.url === url || url.startsWith(p.url)));
+  const platform = findPlatformForUrl(url);
   const isVip = !!(platform && platform.canvip === 1);
   sessionStorage.setItem('current_platform_canvip', isVip ? '1' : '0');
   const mainVipBtn = document.getElementById('vip-drag-btn');

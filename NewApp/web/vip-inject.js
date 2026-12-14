@@ -25,6 +25,109 @@
   var canShowVip = cfg.canShowVip !== false;
 
   // ---------------------------------------------------------------------------
+  // 0. 解除媒体静音（快手/红果等短视频无声问题的修复）
+  //    旧实现只在 dom-ready 时枚举一次 video/audio 设 muted=false；短视频 feed 的
+  //    播放器是滚动后动态创建的，那一刻往往还没有元素，之后新增的也不会再处理。
+  //    关键点：muted 的 IDL 属性（el.muted）不映射到 HTML 属性，MutationObserver 的
+  //    attributeFilter:['muted'] 捕获不到 el.muted=true，因此必须拦截 setter。
+  //    方案：
+  //      - 包装 HTMLMediaElement.prototype.muted 的 setter，宽限期内把站点写入的
+  //        true 拦截为 false（站点播放回调里设静音是短视频最常见做法）；
+  //      - MutationObserver 监听节点插入，覆盖滚动后动态创建的播放器；
+  //      - 宽限期（元素首次出现后 3s）过后不再干预，尊重用户主动点静音；
+  //      - 所有状态挂到 window 上，脚本若被重复执行也不会出现 observer/状态错配。
+  //    用原始 setter 写回并设置重入标志，避免自身写回再次触发拦截。
+  //    注：自动播放本身由原生放行——macOS 的 mediaTypesRequiringUserActionForPlayback=[]
+  //    和 Windows 的 --autoplay-policy=no-user-gesture-required，二者缺一不可。
+  // ---------------------------------------------------------------------------
+  try {
+    if (!window.__VV_AUDIO_UNMUTE__) {
+      window.__VV_AUDIO_UNMUTE__ = {
+        graceMs: 3000,
+        graceUntil: (typeof WeakMap === 'function') ? new WeakMap() : null,
+        // per-element 写回集合：避免全局布尔标志误放行其它元素的 muted=true
+        writing: (typeof WeakSet === 'function') ? new WeakSet() : null,
+        hooked: false,
+        observerInstalled: false
+      };
+    }
+    var vvAudio = window.__VV_AUDIO_UNMUTE__;
+
+    // 辅助函数也挂到 window 状态对象上：脚本被重复执行时不会出现"状态在 window、
+    // 函数在局部"的错配，保证完全幂等。
+    if (!vvAudio.vvMark) {
+      vvAudio.vvMark = function (node) {
+        if (!node || node.nodeType !== 1 || !vvAudio.graceUntil) return;
+        if (!vvAudio.graceUntil.has(node)) {
+          vvAudio.graceUntil.set(node, Date.now() + vvAudio.graceMs);
+        }
+      };
+      vvAudio.vvInGrace = function (node) {
+        if (!vvAudio.graceUntil) return false;
+        var until = vvAudio.graceUntil.get(node);
+        return until !== undefined && Date.now() < until;
+      };
+      vvAudio.vvUnmuteAll = function (root) {
+        var target = (root && root.querySelectorAll) ? root : document;
+        var nodes = target.querySelectorAll('video,audio');
+        for (var i = 0; i < nodes.length; i++) {
+          vvAudio.vvMark(nodes[i]);
+          if (nodes[i].muted) nodes[i].muted = false;
+        }
+        if (root && root.tagName && /^(VIDEO|AUDIO)$/i.test(root.tagName)) {
+          vvAudio.vvMark(root);
+          if (root.muted) root.muted = false;
+        }
+      };
+    }
+
+    if (!vvAudio.hooked && typeof HTMLMediaElement !== 'undefined') {
+      var proto = HTMLMediaElement.prototype;
+      var desc = Object.getOwnPropertyDescriptor(proto, 'muted');
+      if (desc && typeof desc.get === 'function' && typeof desc.set === 'function') {
+        var originalGet = desc.get;
+        var originalSet = desc.set;
+        Object.defineProperty(proto, 'muted', {
+          configurable: desc.configurable,
+          enumerable: desc.enumerable,
+          get: function () { return originalGet.call(this); },
+          set: function (value) {
+            // 我们自己的写回直接走原始 setter，避免重入；per-element 判定
+            if (vvAudio.writing && vvAudio.writing.has(this)) { originalSet.call(this, value); return; }
+            // 用 truthy 判定（Web IDL 会对 muted 做 ToBoolean，1/'true' 等都会置静音）
+            if (value && vvAudio.vvInGrace(this)) {
+              if (vvAudio.writing) vvAudio.writing.add(this);
+              try { originalSet.call(this, false); }
+              finally { if (vvAudio.writing) vvAudio.writing.delete(this); }
+              return;
+            }
+            originalSet.call(this, value);
+          }
+        });
+        // 仅在 defineProperty 成功后置位：拿不到 accessor 对时不封死降级/重试路径
+        vvAudio.hooked = true;
+      }
+    }
+
+    vvAudio.vvUnmuteAll(document);
+
+    if (!vvAudio.observerInstalled) {
+      var observer = new MutationObserver(function (records) {
+        for (var i = 0; i < records.length; i++) {
+          var added = records[i].addedNodes;
+          for (var j = 0; j < added.length; j++) {
+            if (added[j].nodeType === 1) vvAudio.vvUnmuteAll(added[j]);
+          }
+        }
+      });
+      observer.observe(document.documentElement || document, { childList: true, subtree: true });
+      vvAudio.observerInstalled = true;
+    }
+  } catch (e) {
+    console.warn('[vip-inject] audio unmute hook failed:', e.message);
+  }
+
+  // ---------------------------------------------------------------------------
   // 1. 爱奇艺 userAgentData 伪装
   // ---------------------------------------------------------------------------
   try {

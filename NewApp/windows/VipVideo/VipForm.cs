@@ -27,7 +27,9 @@ public sealed class VipForm : Form
     public async Task InitializeAsync(string url, bool canShowVip)
     {
         _currentUrl = url;
-        var env = await CoreWebView2Environment.CreateAsync();
+        // 与主窗口一致：放行自动播放，否则短视频/短剧有声音播放会被 WebView2 默认策略拦截。
+        var options = new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required");
+        var env = await CoreWebView2Environment.CreateAsync(options: options);
         await _web.EnsureCoreWebView2Async(env);
 
         _web.CoreWebView2.Settings.UserAgent = BrowserIdentity.SafariUa;
