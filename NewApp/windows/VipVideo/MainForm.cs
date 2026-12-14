@@ -20,7 +20,7 @@ public sealed class MainForm : Form
     private string _activeUrl = "";
     /// <summary>
     /// UI WebView 收起时底部工具栏高度（DIP）。给足空间：高 DPI 下按钮按 CSS px 放大，
-    /// 高度过小会截断按钮；96 DIP 在 250% 缩放下约 240 物理像素，足够一行工具栏。
+    /// 高度过小会截断按钮；120 DIP 在 250% 缩放下约 300 物理像素，足够一行工具栏。
     /// 不使用 JS 实测高度——其 CSS px 与 WinForms DIP 在缩放环境下不一致，反而引入偏差。
     /// </summary>
     private const int UiToolbarHeight = 120;
@@ -49,8 +49,8 @@ public sealed class MainForm : Form
 
         // 两个 WebView 都用绝对 Bounds（不用 Dock）：
         // Dock=Fill 的两个控件叠加时，后加入者会把先加入者挤到 0 高度——这正是内容区
-        // 无法点击、按钮闪没的根因。用绝对 Bounds 让内容 WebView 永远占满整个客户区，
-        // UI WebView 只在底部工具栏（或浮层展开时全屏），互不挤占。
+        // 无法点击、按钮闪没的根因。用绝对 Bounds 让内容 WebView 占满工具栏以上区域，
+        // UI WebView 只在底部工具栏（或浮层展开时全屏），互不挤占、互不遮挡。
         _contentWeb = new WebView2 { Dock = DockStyle.None };
         _uiWeb = new WebView2
         {
@@ -262,9 +262,10 @@ public sealed class MainForm : Form
     }
 
     /// <summary>
-    /// 用绝对 Bounds 布局两个 WebView。内容 WebView 永远占满客户区，尺寸不受
-    /// UI WebView 状态影响；UI WebView 收起时只在底部工具栏，展开时全屏覆盖（浮层用）。
-    /// 绝不使用 Dock=Fill 叠加，否则后加入的控件会把先加入的内容 WebView 挤到 0 高度。
+    /// 用绝对 Bounds 布局两个 WebView（不用 Dock=Fill，避免叠加时互相挤占）。
+    /// 收起态：内容 WebView 占满工具栏以上的区域，UI WebView 占底部工具栏——两者上下
+    /// 相接、不重叠，否则网页底部会被工具栏盖住（用户反馈的“webview 显示不全”）。
+    /// 展开态：UI WebView 全屏承载编辑/筛选浮层，暂时覆盖内容 WebView。
     /// </summary>
     private void ApplyWebViewBounds()
     {
@@ -273,12 +274,14 @@ public sealed class MainForm : Form
         var w = ClientSize.Width;
         var h = ClientSize.Height;
 
-        // 内容 WebView：永远全窗口
-        _contentWeb.SetBounds(0, 0, w, h);
-
-        // UI WebView：收起=底部工具栏，展开=全屏（浮层期间覆盖内容，合理）。
+        // UI 高度：收起=底部工具栏，展开=全屏（浮层期间覆盖内容，合理）。
         var uiHeight = _uiExpanded ? h : Math.Min(UiToolbarHeight, h);
-        var uiTop = _uiExpanded ? 0 : h - uiHeight;
+        var uiTop = h - uiHeight;
+
+        // 内容 WebView：收起时只占工具栏以上的区域，避免底部内容被工具栏遮挡。
+        var contentHeight = _uiExpanded ? h : Math.Max(0, h - uiHeight);
+        _contentWeb.SetBounds(0, 0, w, contentHeight);
+
         _uiWeb.SetBounds(0, uiTop, w, uiHeight);
         _uiWeb.BringToFront();
     }
