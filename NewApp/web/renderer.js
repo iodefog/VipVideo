@@ -157,22 +157,23 @@ const style = document.createElement('style');
 style.textContent = `
   #back-button {
     position: fixed;
-    top: 10px;
-    left: 10px;
-    z-index: 1000;
-    background: rgba(0, 0, 0, 0.5);
-    color: white;
+    top: 70px;
+    left: 30px;
+    z-index: 2000;
+    background: var(--vv-accent);
+    color: var(--vv-surface);
     border: none;
-    border-radius: 50%;
-    width: 40px;
-    height: 40px;
-    font-size: 20px;
+    border-radius: 22px;
+    width: 44px;
+    height: 44px;
+    font-size: 18px;
+    font-weight: bold;
     cursor: pointer;
-    transition: opacity 0.3s;
+    box-shadow: var(--vv-shadow);
     display: none;
   }
   #back-button:hover {
-    background: rgba(0, 0, 0, 0.7);
+    background: var(--vv-accent-hover);
   }
 `;
 document.head.appendChild(style);
@@ -324,10 +325,7 @@ function loadURL(url, title, sourceUrl) {
       kind: fromParser ? 'parser' : 'platform'
     });
 
-    // 保留allowShowBackButton的当前值，不总是重置为false
-    if (backButton) {
-      backButton.style.display = allowShowBackButton ? 'block' : 'none';
-    }
+    if (backButton) backButton.style.display = 'none';
 
     console.log('[renderer] 准备加载URL:', url);
     console.log('[renderer] 当前allowShowBackButton状态:', allowShowBackButton);

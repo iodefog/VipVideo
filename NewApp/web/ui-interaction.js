@@ -43,14 +43,12 @@
 
   var lastReport = '';
   var lastExpanded = null;
-  var lastToolbarHeight = 0;
+  var lastToolbarHeight = -1;
 
   function reportToolbarHeight() {
-    if (!document.body || !document.body.classList.contains('platform-win')) return;
     var bar = document.getElementById('button-container');
-    if (!bar) return;
-    var h = Math.ceil(bar.getBoundingClientRect().height);
-    if (h <= 0 || h === lastToolbarHeight) return;
+    var h = (bar && isShown(bar)) ? Math.ceil(bar.getBoundingClientRect().height) : 0;
+    if (h === lastToolbarHeight) return;
     lastToolbarHeight = h;
     try {
       var p = window.nativeHost.call('ui:toolbar-height', { height: h });
@@ -122,16 +120,23 @@
     } catch (e) { /* ignore */ }
   }
 
-  // 初始 + 定时轮询（浮层动态出现/消失）
-  window.addEventListener('load', function () { setTimeout(report, 100); });
-  setInterval(report, 200);
-  document.addEventListener('click', function () { setTimeout(report, 50); });
-  window.addEventListener('resize', report);
+  var reportQueued = false;
+  function scheduleReport(delay) {
+    if (delay) { setTimeout(scheduleReport, delay); return; }
+    if (reportQueued) return;
+    reportQueued = true;
+    requestAnimationFrame(function () {
+      reportQueued = false;
+      report();
+    });
+  }
 
-  // 浮层多数通过 style.display / class 切换，MutationObserver 可即时捕获，
-  // 避免 "点了编辑但浮层在 60px 里被裁掉" 的跳动。
+  window.addEventListener('load', function () { scheduleReport(100); });
+  document.addEventListener('click', function () { scheduleReport(50); });
+  window.addEventListener('resize', function () { scheduleReport(); });
+
   try {
-    var mo = new MutationObserver(function () { setTimeout(report, 0); });
+    var mo = new MutationObserver(function () { scheduleReport(); });
     mo.observe(document.documentElement, {
       childList: true, subtree: true, attributes: true,
       attributeFilter: ['style', 'class']

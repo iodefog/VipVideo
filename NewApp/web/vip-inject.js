@@ -310,21 +310,31 @@
         'background:#13c2c2;border-radius:var(--vv-radius-sm);cursor:pointer}',
         '.vip-ext-btn:hover{background:#36cfc9}'
       ].join('');
+      if (/(^|\.)kuaikaw\.cn$/i.test(location.hostname || '')) {
+        css += 'a[class*=\"NavBar_backBox\"]{display:none!important}';
+      }
 
       var style = document.createElement('style');
       style.textContent = css;
       (document.head || document.documentElement).appendChild(style);
 
-      if (!document.getElementById('back-button')) {
+      if (canShowVip && !document.getElementById('back-button')) {
         var backButton = document.createElement('button');
         backButton.id = 'back-button';
         backButton.textContent = '←';
         backButton.title = '返回上一页';
         backButton.setAttribute('aria-label', '返回上一页');
         (document.body || document.documentElement).appendChild(backButton);
+        function updateBackButton() {
+          backButton.style.display = window.history.length > 1 ? 'block' : 'none';
+        }
         backButton.addEventListener('click', function () {
           if (window.history.length > 1) window.history.back();
         });
+        window.addEventListener('pageshow', updateBackButton);
+        window.addEventListener('popstate', updateBackButton);
+        window.addEventListener('hashchange', updateBackButton);
+        updateBackButton();
       }
 
       if (!canShowVip) return;
@@ -490,6 +500,7 @@
   (function installSwitchSiteOnPaywall() {
     // 换站弹框同样只在主 frame 注入，避免 iframe 里重复挂载
     if (window !== window.top) return;
+    if (!/(^|\.)hongguoduanju\.com$/i.test(location.hostname || '')) return;
     if (window.__VV_SWITCH_SITE__) return;
     window.__VV_SWITCH_SITE__ = true;
 
@@ -632,14 +643,18 @@
       });
     }
 
+    var pollTimer = null;
+    var pollCount = 0;
     function poll() {
+      pollCount++;
       if (!shown && detectPaywall()) showDialog();
+      if (shown || pollCount >= 150) clearInterval(pollTimer);
     }
 
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', function () { setInterval(poll, 800); });
+      document.addEventListener('DOMContentLoaded', function () { pollTimer = setInterval(poll, 800); });
     } else {
-      setInterval(poll, 800);
+      pollTimer = setInterval(poll, 800);
     }
   })();
 })();

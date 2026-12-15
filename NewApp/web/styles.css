@@ -217,12 +217,6 @@ body.platform-win:not(.ui-expanded) #vip-popover {
   display: none !important;
 }
 
-/* macOS 原生壳：内容页已由 vip-inject.js 注入返回按钮，隐藏 UI WebView 里重复的返回键。
-   Windows 的 body 同时带 native-shell 与 platform-win，用 :not 限定只在 macOS 生效。 */
-body.native-shell:not(.platform-win) #back-button {
-  display: none !important;
-}
-
 /* macOS：历史/升级已移入应用菜单，刷新/退出也在菜单里，状态栏不再单独放这些按钮，
    让底部只保留平台导航 + 筛选/编辑。Windows 无菜单栏，仍保留这些按钮。 */
 body.native-shell:not(.platform-win) #history-button,

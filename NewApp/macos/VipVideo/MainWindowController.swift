@@ -2,12 +2,14 @@ import Cocoa
 import WebKit
 
 /// 主窗口：底层内容 WebView（第三方站点）+ 上层透明 UI WebView（index.html 工具栏与浮层）
-final class MainWindowController: NSWindowController {
+final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     private let configStore: ConfigStore
     private var uiWebView: PassThroughWebView!
     private var contentWebView: WKWebView!
     private var bridge: HostBridge!
+    private var toolbarHeight: CGFloat = 44
+    private var isQuitting = false
 
     init(configStore: ConfigStore) {
         self.configStore = configStore
@@ -21,6 +23,7 @@ final class MainWindowController: NSWindowController {
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 640, height: 480)
         super.init(window: window)
+        window.delegate = self
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) not implemented") }
@@ -67,10 +70,20 @@ final class MainWindowController: NSWindowController {
         bridge.onInteractiveRects = { [weak self] rects in
             self?.uiWebView?.setInteractiveRects(rects)
         }
+        bridge.onToolbarHeight = { [weak self] height in
+            self?.setToolbarHeight(height)
+        }
     }
 
     private func setupWebViews() {
         guard let contentView = window?.contentView else { return }
+        contentView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(contentViewFrameDidChange),
+            name: NSView.frameDidChangeNotification,
+            object: contentView
+        )
 
         // ---------- 内容 WebView（底层，铺满窗口） ----------
         let contentConfig = WKWebViewConfiguration()
@@ -94,8 +107,8 @@ final class MainWindowController: NSWindowController {
         contentConfig.userContentController.addUserScript(contentScript)
         contentConfig.userContentController.add(bridge!, name: "vipExternal")
 
-        contentWebView = WKWebView(frame: contentView.bounds, configuration: contentConfig)
-        contentWebView.autoresizingMask = [.width, .height]
+        contentWebView = WKWebView(frame: contentFrame(in: contentView.bounds), configuration: contentConfig)
+        contentWebView.autoresizingMask = []
         contentWebView.navigationDelegate = self
         contentWebView.uiDelegate = self
         BrowserIdentity.apply(to: contentWebView)
@@ -118,6 +131,30 @@ final class MainWindowController: NSWindowController {
         contentView.addSubview(uiWebView) // 后添加，位于上层
 
         bridge.attach(uiWebView: uiWebView, contentWebView: contentWebView)
+        applyWebViewFrames()
+    }
+
+    @objc private func contentViewFrameDidChange() {
+        applyWebViewFrames()
+    }
+
+    private func setToolbarHeight(_ height: CGFloat) {
+        let next = max(0, ceil(height))
+        guard abs(next - toolbarHeight) >= 1 else { return }
+        toolbarHeight = next
+        uiWebView?.toolbarHeight = next
+        applyWebViewFrames()
+    }
+
+    private func contentFrame(in bounds: NSRect) -> NSRect {
+        let reserved = min(toolbarHeight, bounds.height)
+        return NSRect(x: 0, y: reserved, width: bounds.width, height: max(0, bounds.height - reserved))
+    }
+
+    private func applyWebViewFrames() {
+        guard let bounds = window?.contentView?.bounds else { return }
+        contentWebView?.frame = contentFrame(in: bounds)
+        uiWebView?.frame = bounds
     }
 
     private func loadUI() {
@@ -162,6 +199,26 @@ final class MainWindowController: NSWindowController {
             self.window?.makeFirstResponder(self.contentWebView)
             NSApp.sendAction(Selector(("showWebInspector:")), to: nil, from: self.contentWebView)
         }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if isQuitting { return true }
+        let alert = NSAlert()
+        alert.messageText = "关闭 VipVideo"
+        alert.informativeText = "请选择退入后台继续运行，还是直接退出 App。"
+        alert.addButton(withTitle: "退入后台")
+        alert.addButton(withTitle: "直接退出")
+        alert.addButton(withTitle: "取消")
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            sender.orderOut(nil)
+        case .alertSecondButtonReturn:
+            isQuitting = true
+            NSApp.terminate(nil)
+        default:
+            break
+        }
+        return false
     }
 
     override func close() {

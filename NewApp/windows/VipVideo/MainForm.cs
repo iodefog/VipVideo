@@ -494,11 +494,29 @@ public sealed class MainForm : Form
 
     private void OnFormClosing(object? sender, FormClosingEventArgs e)
     {
-        if (!_isQuitting)
+        if (_isQuitting) return;
+
+        var result = MessageBox.Show(
+            "请选择退入后台继续运行，还是直接退出 App。\n\n是：退入后台\n否：直接退出\n取消：保持打开",
+            "关闭 VipVideo",
+            MessageBoxButtons.YesNoCancel,
+            MessageBoxIcon.Question,
+            MessageBoxDefaultButton.Button1);
+
+        if (result == DialogResult.Yes)
         {
             e.Cancel = true;
-            Hide(); // 隐藏到托盘
+            Hide();
+            return;
         }
+
+        if (result == DialogResult.No)
+        {
+            _isQuitting = true;
+            return;
+        }
+
+        e.Cancel = true;
     }
 
     private void OpenActiveInBrowser()

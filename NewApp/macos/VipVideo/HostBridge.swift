@@ -17,6 +17,7 @@ final class HostBridge: NSObject, WKScriptMessageHandler {
 
     /// UI 浮层交互矩形上报回调
     var onInteractiveRects: (([[String: CGFloat]]) -> Void)?
+    var onToolbarHeight: ((CGFloat) -> Void)?
     /// 从历史记录点击加载 URL 的回调（历史窗口用）
     var onLoadUrlFromHistory: ((String, String) -> Void)?
     private var fullscreen = false
@@ -192,6 +193,12 @@ final class HostBridge: NSObject, WKScriptMessageHandler {
         case "ui:interactive-rects":
             if let arr = payload as? [[String: CGFloat]] {
                 onInteractiveRects?(arr)
+            }
+            completion(nil, nil)
+
+        case "ui:toolbar-height":
+            if let obj = payload as? [String: Any], let n = obj["height"] as? NSNumber {
+                onToolbarHeight?(CGFloat(truncating: n))
             }
             completion(nil, nil)
 
