@@ -10,6 +10,7 @@ VipVideo 是一个**站点导航 + 在线解析入口聚合**工具，内置常�
 
 | 更新日期 | 更新内容 |
 | ---- | --- |
+|2026-12-15| 1. 2.0.0 版本发布，改掉多个反馈问题 2. 新增多个短剧入口  </br> |
 |2026-12-08| 1. 1.1.9 版本发布 2. 新增红果、河马等短剧，以及小说、漫画、AI 等其他入口 3. 从 Electron 迁移到 macOS Swift / Windows C# 原生实现，体积降至约 1MB（macOS）/ 2–5MB（Windows） |
 |2026-12-03| 1. 1.1.8版本发布 2. 更新多个vip解析url并去除失效url  </br> |
 |2026-09-29| 1. 1.1.7版本发布 2. 更新多个vip解析url 3. 支持测试vip解析地址 4. 支持用浏览器打开页面 </br> |
@@ -52,7 +53,7 @@ VipVideo 将常用站点入口和第三方 VIP 解析线路聚合在一个窗口
 
 ## 下载安装
 
-**v1.1.9**（支持自定义站点与解析线路）
+**v2.0.0**（支持自定义站点与解析线路）
 
 * [GitHub Releases](https://github.com/iodefog/VipVideo/releases)
 * 百度网盘：https://pan.baidu.com/s/1wcpReZs2-UG71g1idPyPmA?pwd=nkye（提取码：`nkye`）
