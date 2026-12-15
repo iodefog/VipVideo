@@ -189,10 +189,22 @@ public sealed class ConfigStore
     private static long ToLong(object? v)
         => v is long l ? l : v is int i ? i : v is double d ? (long)d : 0;
 
+    // 历史写盘串行化：快速切换平台时会连续收到多条 save-history，
+    // 同步 File.WriteAllText 会卡住 UI。调用线程先序列化快照（快），
+    // 实际写盘丢到线程池并用信号量保证顺序，不阻塞主线程。
+    private readonly SemaphoreSlim _historyWriteLock = new(1, 1);
+
     private void SaveHistory()
     {
-        try { File.WriteAllText(HistoryPath, JsonSerializer.Serialize(HistoryData, JsonOptions)); }
-        catch { /* ignore */ }
+        var path = HistoryPath;
+        var json = JsonSerializer.Serialize(HistoryData, JsonOptions);
+        _ = Task.Run(async () =>
+        {
+            await _historyWriteLock.WaitAsync();
+            try { File.WriteAllText(path, json); }
+            catch { /* ignore */ }
+            finally { _historyWriteLock.Release(); }
+        });
     }
 
     public void ClearHistory()

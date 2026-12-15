@@ -5,7 +5,7 @@
  * 原生宿主在加载本页前注入 window.nativeHost：
  *
  *   window.nativeHost = {
- *     version: '1.1.9',
+ *     version: '2.0.0',
  *     updateUrl: 'https://...',
  *     call(channel, payload) -> Promise<any>,   // 调用原生方法
  *     on(channel, handler)   -> unsubscribe,    // 订阅原生事件

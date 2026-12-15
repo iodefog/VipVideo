@@ -26,6 +26,8 @@ public sealed class MainForm : Form
     private const int UiToolbarHeight = 120;
     /// <summary>进入全屏前的窗口尺寸，用于退出全屏后恢复</summary>
     private Size _normalWindowSize = new(1200, 800);
+    /// <summary>当前是否处于窗口全屏（与 macOS 的 fullscreen 状态对齐）</summary>
+    private bool _isFullscreen;
     /// <summary>UI WebView 当前是否展开为全屏（编辑/筛选浮层打开时）</summary>
     private bool _uiExpanded;
 
@@ -431,6 +433,9 @@ public sealed class MainForm : Form
         }
         // 退出/进入全屏都要让浮层回到收起态，避免工具栏闪一下或浮层遮挡内容
         _uiExpanded = false;
+        // 通知 UI WebView 同步全屏态：全屏时隐藏底部工具栏（对齐 macOS）
+        _isFullscreen = FormBorderStyle == FormBorderStyle.None;
+        _bridge.Emit("app:fullscreen-changed", _isFullscreen);
         ApplyWebViewBounds();
     }
 
@@ -439,6 +444,10 @@ public sealed class MainForm : Form
         var menu = new ContextMenuStrip();
         menu.Items.Add("显示主窗口", null, (_, _) => ShowFromTray());
         menu.Items.Add("在浏览器中打开当前页", null, (_, _) => OpenActiveInBrowser());
+        menu.Items.Add("打开开发者工具", null, (_, _) =>
+        {
+            try { _contentWeb?.CoreWebView2?.OpenDevToolsWindow(); } catch { /* 版本不支持时忽略 */ }
+        });
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("退出", null, (_, _) =>
         {

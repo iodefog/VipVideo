@@ -36,6 +36,14 @@ final class HostBridge: NSObject, WKScriptMessageHandler {
         self.onNewWindow = onNewWindow
         self.onActiveUrl = onActiveUrl
         super.init()
+        // 菜单动作（刷新/后退/全屏）统一由此转发，复用 channel 逻辑与状态同步
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(handleMenuAction(_:)), name: .vipMenuAction, object: nil)
+    }
+
+    @objc private func handleMenuAction(_ note: Notification) {
+        guard let channel = note.object as? String else { return }
+        handleCall(channel: channel, payload: nil) { _, _ in }
     }
 
     func attach(uiWebView: WKWebView, contentWebView: WKWebView) {
@@ -45,7 +53,7 @@ final class HostBridge: NSObject, WKScriptMessageHandler {
 
     /// 注入到 UI WebView 的 window.nativeHost 脚本
     var hostScript: String {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.1.9"
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"
         let updateUrl = "https://pan.baidu.com/s/1wcpReZs2-UG71g1idPyPmA?pwd=nkye"
         let escapedUpdate = updateUrl.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
@@ -203,6 +211,10 @@ final class HostBridge: NSObject, WKScriptMessageHandler {
             DispatchQueue.main.async { self.contentWebView?.goBack() }
             completion(nil, nil)
 
+        case "webview:reload":
+            DispatchQueue.main.async { self.contentWebView?.reload() }
+            completion(nil, nil)
+
         case "webview:insertCSS":
             if let obj = payload as? [String: Any], let css = obj["css"] as? String {
                 let js = "var s=document.createElement('style');s.textContent=\(HostBridge.jsLiteral(css));document.head.appendChild(s);"
@@ -235,6 +247,10 @@ final class HostBridge: NSObject, WKScriptMessageHandler {
                 self.onToggleFullscreen()
                 self.emit(channel: "app:fullscreen-changed", payload: self.fullscreen)
             }
+            completion(nil, nil)
+
+        case "app:quit":
+            DispatchQueue.main.async { NSApp.terminate(nil) }
             completion(nil, nil)
 
         case "active-url-changed":

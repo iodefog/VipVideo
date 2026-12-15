@@ -35,6 +35,42 @@
     ],
     "platformlist": [
         {
+            "name": "看剧AI",
+            "url": "https://kanju.ai/",
+            "category": "drama"
+        },
+        {
+            "name": "喜福网",
+            "url": "https://minidrama.contentchina.com/category/3.html",
+            "category": "drama"
+        },
+        {
+            "name": "网盘短剧",
+            "url": "https://www.kandianying.tv/category/remenduanju/",
+            "category": "drama"
+        },
+        {
+            "name": "黑豆网盘短剧",
+            "url": "https://www.hddj.cc/",
+            "category": "drama"
+        },
+       
+        {
+            "name": "短剧粉",
+            "url": "https://www.djfen.cc/",
+            "category": "drama"
+        },
+        {
+            "name": "搜短剧",
+            "url": "https://qfywnh.cn/free/",
+            "category": "drama"
+        },
+        {
+            "name": "dramabox",
+            "url": "https://www.dramaboxapp.com/",
+            "category": "drama"
+        },
+        {
             "name": "红果",
             "url": "https://hongguoduanju.com/?tab=feed",
             "category": "drama"
@@ -42,6 +78,11 @@
         {
             "name": "河马",
             "url": "https://www.kuaikaw.cn/browse",
+            "category": "drama"
+        },
+        {
+            "name": "五五短剧",
+            "url": "https://www.duanju55.com/",
             "category": "drama"
         },
         {
@@ -65,7 +106,7 @@
             "canvip": 1,
             "url": "https://www.iqiyi.com/",
             "category": "video"
-        },        
+        },
         {
             "name": "芒果",
             "canvip": 1,
@@ -140,6 +181,11 @@
             "category": "video"
         },
         {
+            "name": "爱追剧",
+            "url": "https://www.aizj.pro/show/1-----------.html",
+            "category": "video"
+        },
+        {
             "name": "大师兄影视",
             "url": "https://dsxys.com/",
             "category": "video"
@@ -190,7 +236,7 @@
             "category": "drama"
         },
         {
-            "name": "瓜子",
+            "name": "瓜子影视",
             "url": "https://gz360.tv/",
             "category": "video"
         }

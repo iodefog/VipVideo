@@ -156,9 +156,17 @@ final class ConfigStore {
         saveHistory()
     }
 
+    /// 历史写盘串行队列：快速切换平台时会连续收到多条 save-history，
+    /// 同步在主线程写盘会卡住 UI。主线程只负责把 historyData 序列化成快照（快），
+    /// 实际文件写入丢到后台串行队列，既保证写入顺序不串，也不阻塞主线程。
+    private let historyWriteQueue = DispatchQueue(label: "vipvideo.history.write")
+
     func saveHistory() {
         guard let data = try? JSONSerialization.data(withJSONObject: historyData, options: [.prettyPrinted]) else { return }
-        try? data.write(to: historyURL)
+        historyWriteQueue.async { [weak self] in
+            guard let self = self else { return }
+            try? data.write(to: self.historyURL)
+        }
     }
 
     func clearHistory() {

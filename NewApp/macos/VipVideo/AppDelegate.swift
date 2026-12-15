@@ -156,40 +156,129 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - 菜单
 
+    private let appUpdateUrl = "https://pan.baidu.com/s/1wcpReZs2-UG71g1idPyPmA?pwd=nkye"
+    private let projectHomeUrl = "https://github.com/iodefog/VipVideo"
+
     private func buildApplicationMenu() {
         let mainMenu = NSMenu()
 
+        // VipVideo
         let appItem = NSMenuItem()
+        appItem.title = "VipVideo"
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "关于 VipVideo", action: #selector(showAbout), keyEquivalent: "")
+        appMenu.addItem(withTitle: "检查更新", action: #selector(checkForUpdates), keyEquivalent: "")
+        appMenu.addItem(withTitle: "历史记录", action: #selector(menuOpenHistory), keyEquivalent: "")
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "隐藏 VipVideo", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "退出 VipVideo", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         mainMenu.addItem(appItem)
 
+        // 编辑：复制/粘贴走第一响应者链，WKWebView 可响应；再补一个确定可用的"复制当前页地址"
         let editItem = NSMenuItem()
+        editItem.title = "编辑"
         let editMenu = NSMenu()
         editMenu.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(NSMenuItem.separator())
+        editMenu.addItem(withTitle: "复制当前页面地址", action: #selector(copyActivePageUrl), keyEquivalent: "")
         editItem.submenu = editMenu
         mainMenu.addItem(editItem)
 
+        // 工具
         let toolsItem = NSMenuItem()
+        toolsItem.title = "工具"
         let toolsMenu = NSMenu()
-        toolsMenu.addItem(withTitle: "打开当前页面开发者工具", action: #selector(openActiveDevTools), keyEquivalent: "i")
-        toolsMenu.item(withTitle: "打开当前页面开发者工具")?.keyEquivalentModifierMask = [.command, .shift]
+        toolsMenu.addItem(withTitle: "刷新页面", action: #selector(menuReload), keyEquivalent: "r")
+        toolsMenu.addItem(withTitle: "后退", action: #selector(menuGoBack), keyEquivalent: "")
+        toolsMenu.addItem(withTitle: "进入/退出全屏", action: #selector(menuToggleFullscreen), keyEquivalent: "f")
+        toolsMenu.item(withTitle: "进入/退出全屏")?.keyEquivalentModifierMask = [.command, .shift]
+        toolsMenu.addItem(NSMenuItem.separator())
+        toolsMenu.addItem(withTitle: "显示网页检查器（在页面右键也可打开）", action: #selector(openActiveDevTools), keyEquivalent: "i")
+        toolsMenu.item(withTitle: "显示网页检查器（在页面右键也可打开）")?.keyEquivalentModifierMask = [.command, .shift]
         toolsMenu.addItem(withTitle: "在浏览器中打开当前页", action: #selector(openActiveInBrowserMenu), keyEquivalent: "o")
         toolsMenu.item(withTitle: "在浏览器中打开当前页")?.keyEquivalentModifierMask = [.command, .shift]
+        toolsMenu.addItem(withTitle: "清除历史记录", action: #selector(menuClearHistory), keyEquivalent: "")
         toolsItem.submenu = toolsMenu
         mainMenu.addItem(toolsItem)
 
+        // 窗口
         let windowItem = NSMenuItem()
+        windowItem.title = "窗口"
         let windowMenu = NSMenu()
         windowMenu.addItem(withTitle: "最小化", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
+        windowMenu.addItem(withTitle: "进入/退出全屏", action: #selector(menuToggleFullscreen), keyEquivalent: "")
+        windowMenu.addItem(withTitle: "切换置顶", action: #selector(menuTogglePin), keyEquivalent: "")
         windowItem.submenu = windowMenu
         mainMenu.addItem(windowItem)
 
         NSApp.mainMenu = mainMenu
+    }
+
+    // MARK: 菜单动作
+
+    @objc private func showAbout() {
+        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0"
+        let alert = NSAlert()
+        alert.messageText = "VipVideo \(version)"
+        alert.informativeText = "站点导航 + 在线解析入口聚合工具。\n仅供学习参考，不破解、不绕过会员鉴权。\n\n项目主页：\(projectHomeUrl)"
+        alert.addButton(withTitle: "打开项目主页")
+        alert.addButton(withTitle: "确定")
+        if alert.runModal() == .alertFirstButtonReturn {
+            openExternal(projectHomeUrl)
+        }
+    }
+
+    @objc private func checkForUpdates() {
+        openExternal(appUpdateUrl)
+    }
+
+    @objc private func menuOpenHistory() {
+        openHistoryWindow()
+    }
+
+    @objc private func copyActivePageUrl() {
+        guard let url = currentActiveUrl() else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(url, forType: .string)
+    }
+
+    /// 当前活动窗口对应的控制器：优先取聚焦的 VIP 子窗口，否则主窗口
+    private func activeContentController() -> (reload: () -> Void, goBack: () -> Void)? {
+        if let panel = NSApp.keyWindow as? VipWindowController.VipPanel,
+           let vip = vipWindowControllers.first(where: { $0.window === panel }) {
+            return ({ vip.reloadContent() }, { vip.goBackContent() })
+        }
+        if let main = mainWindowController {
+            return ({ main.reloadContent() }, { main.goBackContent() })
+        }
+        return nil
+    }
+
+    // 刷新/后退直接作用于当前活动窗口（主窗口或 VIP 子窗口）
+    @objc private func menuReload() {
+        activeContentController()?.reload()
+    }
+
+    @objc private func menuGoBack() {
+        activeContentController()?.goBack()
+    }
+
+    @objc private func menuToggleFullscreen() {
+        NotificationCenter.default.post(name: .vipMenuAction, object: "window:toggle-fullscreen")
+    }
+
+    @objc private func menuClearHistory() {
+        configStore.clearHistory()
+    }
+
+    @objc private func menuTogglePin() {
+        guard let window = mainWindowController?.window else { return }
+        window.level = window.level == .floating ? .normal : .floating
     }
 
     @objc private func openActiveDevTools() {
@@ -200,6 +289,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func openActiveInBrowserMenu() {
         openActiveInBrowser()
     }
+}
+
+extension Notification.Name {
+    /// object 为 bridge channel 名，由 HostBridge 监听并分发
+    static let vipMenuAction = Notification.Name("vipMenuAction")
 }
 
 extension Notification.Name {

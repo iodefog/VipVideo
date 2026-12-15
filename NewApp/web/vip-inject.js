@@ -280,6 +280,11 @@
   window.__VIP_UI_FULL__ = true;
 
   function injectVipUi() {
+    // 本脚本以 forMainFrameOnly:false 注入，iframe 里也会执行。
+    // 返回按钮/VIP 浮层只在主 frame 创建，否则 iframe 内的 position:fixed 按钮
+    // 会按 iframe 视口定位，显示成第二个"返回按钮"。
+    // 音频解禁等逻辑在 iframe 里仍需运行，故只在这里拦截 UI 注入。
+    if (window !== window.top) return;
     try {
       var css = [
         'html{--vv-surface:#fff;--vv-surface-subtle:#f7f8fa;--vv-border:#dfe3e8;--vv-text:#23272e;',
@@ -473,4 +478,168 @@
   } else {
     injectVipUi();
   }
+
+  // ---------------------------------------------------------------------------
+  // 4. 看不了就换站：检测"下载 App 才能看全集"这类弹框，弹出换站搜索选择框
+  //    红果短剧看到第 6 集就弹二维码要求装 App，这里用剧名去几个第三方站点搜索。
+  //    - 检测：以红果弹框专属的二维码图片 URL 为触发特征（bytegecko.com/.../pc_code_*.png），
+  //      而不是泛化的"下载 App"文案——红果首页本身就有下载引导，纯文案会一打开就误触。
+  //    - 剧名：优先从页面标题取，去掉"第X集/短剧/在线播放"等后缀；取不到让用户填；
+  //    - 跳转：直接 location.href 到各站搜索页（当前 WebView 换页，原生无需改动）。
+  // ---------------------------------------------------------------------------
+  (function installSwitchSiteOnPaywall() {
+    // 换站弹框同样只在主 frame 注入，避免 iframe 里重复挂载
+    if (window !== window.top) return;
+    if (window.__VV_SWITCH_SITE__) return;
+    window.__VV_SWITCH_SITE__ = true;
+
+    // 用户给的换站搜索模板：{kw} 会替换为 encodeURIComponent 后的关键词
+    var SITES = [
+      { name: '看点影视', url: 'https://www.kandianying.tv/?s={kw}' },
+      { name: '短剧粉', url: 'https://www.djfen.cc/search/--/?wd={kw}' },
+      { name: 'FlexTV', url: 'https://www.flextv.cc/sc/search?searchValue={kw}' }
+    ];
+
+    // 触发特征：红果"扫码下载 App"弹框里的二维码图片 URL。
+    // 抓包样本：https://lf-dy-sourcecdn-tos.bytegecko.com/obj/ugflow-resource/.../pc_code_*.png
+    // 用 bytegecko.com + pc_code 同时命中，既精确又能容忍文件名里的哈希/版本变化。
+    var QR_HOST = 'bytegecko.com';
+    var QR_NAME = 'pc_code';
+
+    function isPaywallQrUrl(u) {
+      if (!u) return false;
+      var s = String(u);
+      return s.indexOf(QR_HOST) !== -1 && s.indexOf(QR_NAME) !== -1;
+    }
+
+    function detectPaywall() {
+      var images = document.querySelectorAll('img');
+      for (var i = 0; i < images.length; i++) {
+        var el = images[i];
+        var src = el.currentSrc || el.src || el.getAttribute('src') || '';
+        if (isPaywallQrUrl(src)) return el;
+      }
+      // 兜底：二维码可能是 CSS background-image
+      var blocks = document.querySelectorAll('[style*="background"],[class*="qr"],[class*="code"]');
+      for (var j = 0; j < blocks.length; j++) {
+        var bg = blocks[j].style && blocks[j].style.backgroundImage;
+        if (bg && isPaywallQrUrl(bg)) return blocks[j];
+      }
+      return null;
+    }
+
+    // 从标题/URL 里提取剧名，清洗掉集数、站点名、在线播放等噪音
+    var KW_NOISE = /(在线播放|免费观看|免费在线|全集|完整版|高清|短剧|在线观看|高清完整版)$/;
+    function cleanKeyword(s) {
+      var v = String(s || '').trim();
+      // 连续剥离尾部噪音，如"逍遥全集免费观看" -> "逍遥"
+      for (var i = 0; i < 4; i++) {
+        var next = v.replace(KW_NOISE, '').trim();
+        if (next === v) break;
+        v = next;
+      }
+      return v.slice(0, 20);
+    }
+    function guessKeyword() {
+      var title = document.title || '';
+      var url = '';
+      try { url = decodeURIComponent(location.href); } catch (e) { url = location.href; }
+
+      var sources = [title, url];
+      for (var i = 0; i < sources.length; i++) {
+        var s = sources[i] || '';
+        // "逍遥 第6集 ..." / "逍遥-第6集" / "逍遥第06集"
+        var m = s.match(/([\u4e00-\u9fa5A-Za-z0-9]{2,20}?)\s*[-_\s]?第\s*\d+\s*集/);
+        if (m && m[1]) return cleanKeyword(m[1]);
+      }
+      // URL 查询参数里常见的剧名字段
+      var m2 = url.match(/[?&](?:name|title|wd|keyword|q|searchValue)=([^&#]{2,40})/i);
+      if (m2 && m2[1]) return cleanKeyword(m2[1]);
+      // 兜底：标题按常见分隔符切第一段
+      return cleanKeyword(title.split(/[-_|｜·—\s]/)[0]);
+    }
+
+    var shown = false;
+
+    function showDialog() {
+      if (shown || document.getElementById('vv-switch-site')) return;
+      shown = true;
+
+      var css = document.createElement('style');
+      css.textContent = [
+        '#vv-switch-site{position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.55);',
+        'display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}',
+        '#vv-switch-site .card{width:min(420px,calc(100vw - 40px));background:#fff;color:#23272e;border-radius:12px;',
+        'box-shadow:0 12px 40px rgba(0,0,0,.3);padding:20px;box-sizing:border-box}',
+        '#vv-switch-site h3{margin:0 0 6px;font-size:17px;font-weight:600}',
+        '#vv-switch-site p{margin:0 0 14px;font-size:13px;color:#6b7280;line-height:1.6}',
+        '#vv-switch-site input{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #dfe3e8;border-radius:6px;',
+        'font-size:14px;margin-bottom:14px;outline:none}',
+        '#vv-switch-site input:focus{border-color:#1890ff}',
+        '#vv-switch-site .sites{display:flex;flex-direction:column;gap:8px}',
+        '#vv-switch-site .site-btn{display:flex;align-items:center;justify-content:space-between;padding:11px 12px;',
+        'border:1px solid #dfe3e8;border-radius:8px;background:#fff;color:#23272e;font-size:14px;cursor:pointer;',
+        'transition:background-color .15s,border-color .15s}',
+        '#vv-switch-site .site-btn:hover{background:#f7f8fa;border-color:#1890ff}',
+        '#vv-switch-site .site-btn span{color:#9ca3af;font-size:12px}',
+        '#vv-switch-site .footer{margin-top:14px;text-align:right}',
+        '#vv-switch-site .close-btn{border:none;background:none;color:#6b7280;font-size:13px;cursor:pointer;padding:6px 10px}',
+        '#vv-switch-site .close-btn:hover{color:#23272e}'
+      ].join('');
+      document.head.appendChild(css);
+
+      var overlay = document.createElement('div');
+      overlay.id = 'vv-switch-site';
+      var kw = guessKeyword();
+      var sitesHtml = SITES.map(function (s, i) {
+        return '<button class="site-btn" data-i="' + i + '">' + s.name + '<span>打开搜索 ›</span></button>';
+      }).join('');
+      overlay.innerHTML =
+        '<div class="card">' +
+          '<h3>当前站点需要下载 App</h3>' +
+          '<p>换个第三方站点继续看，关键词可修改：</p>' +
+          '<input id="vv-switch-kw" type="text" placeholder="输入剧名" />' +
+          '<div class="sites">' + sitesHtml + '</div>' +
+          '<div class="footer"><button class="close-btn" id="vv-switch-close">留在当前页</button></div>' +
+        '</div>';
+      // 剧名来自第三方页面标题，用属性赋值而非 innerHTML 拼接，避免注入
+      var kwInput = document.getElementById('vv-switch-kw');
+      if (kwInput) kwInput.value = kw;
+      (document.body || document.documentElement).appendChild(overlay);
+
+      function close() {
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+        if (css.parentNode) css.parentNode.removeChild(css);
+        shown = false;
+      }
+
+      function go(i) {
+        var keyword = (document.getElementById('vv-switch-kw').value || '').trim();
+        if (!keyword) {
+          document.getElementById('vv-switch-kw').focus();
+          return;
+        }
+        var site = SITES[i];
+        if (!site) return;
+        location.href = site.url.replace('{kw}', encodeURIComponent(keyword));
+      }
+
+      overlay.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('.site-btn') : null;
+        if (btn) { e.stopPropagation(); go(parseInt(btn.getAttribute('data-i'), 10)); return; }
+        if (e.target.id === 'vv-switch-close') { e.stopPropagation(); close(); return; }
+        if (e.target === overlay) close();
+      });
+    }
+
+    function poll() {
+      if (!shown && detectPaywall()) showDialog();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', function () { setInterval(poll, 800); });
+    } else {
+      setInterval(poll, 800);
+    }
+  })();
 })();

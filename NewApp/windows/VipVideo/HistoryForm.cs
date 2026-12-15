@@ -52,7 +52,7 @@ public sealed class HistoryForm : Form
                 var d = e.detail || {}, p = pending[d.id];
                 if (p) { delete pending[d.id]; p(d.result); }
               });
-              window.nativeHost = { version: '1.1.9', updateUrl: '', call: call, on: on };
+              window.nativeHost = { version: '2.0.0', updateUrl: '', call: call, on: on };
             })();
             """;
         await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(hostScript);

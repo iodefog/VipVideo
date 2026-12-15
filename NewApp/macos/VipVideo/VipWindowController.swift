@@ -47,6 +47,10 @@ final class VipWindowController: NSWindowController, WKNavigationDelegate, WKUID
         webView.load(URLRequest(url: target))
     }
 
+    /// 供应用菜单调用：刷新 / 后退当前子窗口页面
+    func reloadContent() { webView?.reload() }
+    func goBackContent() { webView?.goBack() }
+
     private func setupWebView() {
         guard let contentView = window?.contentView else { return }
 

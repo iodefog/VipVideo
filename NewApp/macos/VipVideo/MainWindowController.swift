@@ -136,6 +136,10 @@ final class MainWindowController: NSWindowController {
         AppDelegate.shared?.setActivePageUrl(url)
     }
 
+    /// 供应用菜单调用：刷新 / 后退当前内容页
+    func reloadContent() { contentWebView?.reload() }
+    func goBackContent() { contentWebView?.goBack() }
+
     private func vipInjectSource() -> String {
         if let url = Bundle.main.url(forResource: "vip-inject", withExtension: "js", subdirectory: "web"),
            let s = try? String(contentsOf: url, encoding: .utf8) {
@@ -148,9 +152,15 @@ final class MainWindowController: NSWindowController {
         NotificationCenter.default.addObserver(
             forName: .vipOpenDevTools, object: nil, queue: .main
         ) { [weak self] _ in
+            guard let self = self else { return }
             if #available(macOS 13.3, *) {
-                self?.contentWebView.isInspectable = true
+                self.contentWebView.isInspectable = true
             }
+            // 让 WebView 成为第一响应者后主动请求弹出检查器。
+            // showWebInspector: 是 WebKit 的私有 selector，不响应时静默失败，
+            // 此时 isInspectable 已开启，用户仍可在页面右键"检查元素"。
+            self.window?.makeFirstResponder(self.contentWebView)
+            NSApp.sendAction(Selector(("showWebInspector:")), to: nil, from: self.contentWebView)
         }
     }
 
@@ -195,7 +205,8 @@ extension MainWindowController: WKNavigationDelegate {
         }
         if original.hasPrefix("http") {
             AppDelegate.shared?.setActivePageUrl(original)
-            bridge.emit(channel: "webview:did-navigate", payload: ["url": original, "canGoBack": webView.canGoBack])
+            // did-navigate 由 didFinish 统一发出；这里再发一次会让导航事件翻倍，
+            // 快速切换时触发多余的历史写盘与 UI 更新，故去掉。
         }
         decisionHandler(.allow)
     }

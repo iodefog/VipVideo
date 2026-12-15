@@ -25,6 +25,7 @@
     '#vip-ext-btn',
     '#vip-ext-btn-inside',
     '#filter-popover',
+    '#platform-picker-popover',
     '#edit-dialog',
     '#dialog-overlay',
     '.vip-item',
@@ -36,7 +37,8 @@
   // 打开时需要把 UI WebView 临时铺满窗口的浮层（Windows 用）。
   var OVERLAY_SELECTORS = [
     '#dialog-overlay',
-    '#filter-popover'
+    '#filter-popover',
+    '#platform-picker-popover'
   ].join(',');
 
   var lastReport = '';

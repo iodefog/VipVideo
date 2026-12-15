@@ -79,7 +79,7 @@ public sealed class HostBridge
             if (d.error) p.reject(d.error); else p.resolve(d.result);
           });
           window.nativeHost = {
-            version: '1.1.9',
+            version: '2.0.0',
             updateUrl: 'https://pan.baidu.com/s/1wcpReZs2-UG71g1idPyPmA?pwd=nkye',
             call: call, on: on
           };
@@ -183,6 +183,10 @@ public sealed class HostBridge
                 _contentWebViewGetter()?.CoreWebView2?.GoBack();
                 break;
 
+            case "webview:reload":
+                _contentWebViewGetter()?.CoreWebView2?.Reload();
+                break;
+
             case "webview:insertCSS":
             {
                 var css = payload?["css"]?.GetValue<string>() ?? "";
@@ -220,6 +224,10 @@ public sealed class HostBridge
 
             case "window:toggle-fullscreen":
                 _toggleFullscreen();
+                break;
+
+            case "app:quit":
+                System.Windows.Forms.Application.Exit();
                 break;
 
             case "active-url-changed":

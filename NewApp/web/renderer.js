@@ -202,36 +202,41 @@ webview.addEventListener('page-title-updated', (event) => {
 
 // loadURL 发起导航时先写入完整目标地址；这里只补全最终地址，避免重复生成只有主域名的记录
 let pendingHistory = null;
-function reportNavigatedUrl(url, clearPending) {
+// 快速切换平台时 did-navigate 会连续触发；合并为一次延迟写入，只保留最后一次导航的状态，
+// 避免大量 setTimeout + IPC + 同步写盘堆积在主线程导致界面卡住。
+let reportNavTimer = null;
+let reportNavUrl = '';
+function reportNavigatedUrl(url) {
   if (!url || !/^https?:/i.test(url) || url.includes('history.html')) return;
-  setTimeout(() => {
+  reportNavUrl = url;
+  if (reportNavTimer) clearTimeout(reportNavTimer);
+  reportNavTimer = setTimeout(() => {
+    reportNavTimer = null;
     const webviewTitle = webview.getTitle() || 'Unknown Page';
     const pending = pendingHistory;
     ipcRenderer.send('save-history', {
       update: true,
-      url,
-      finalUrl: url,
+      url: reportNavUrl,
+      finalUrl: reportNavUrl,
       requestedUrl: pending ? pending.requestedUrl : '',
       sourceUrl: pending ? pending.sourceUrl : '',
       line: pending ? pending.line : '',
       title: webviewTitle
     });
-    if (clearPending) pendingHistory = null;
+    pendingHistory = null;
   }, 500);
 }
 
 webview.addEventListener('did-navigate', (event) => {
-  console.log('did-navigate', event.url);
   allowShowBackButton = true;
   updateBackButton();
-  reportNavigatedUrl(event.url, true);
+  reportNavigatedUrl(event.url);
 });
 
 webview.addEventListener('did-navigate-in-page', (event) => {
-  console.log('did-navigate-in-page', event.url);
   allowShowBackButton = true;
   updateBackButton();
-  reportNavigatedUrl(event.url, false);
+  reportNavigatedUrl(event.url);
 });
 
 // 添加手势支持
@@ -357,6 +362,21 @@ function composeParserUrl(parser, baseUrl) {
 }
 
 
+// 按当前筛选分类返回可见平台，底部按钮和“全部菜单”共用同一份数据
+function getVisiblePlatforms() {
+  if (!vlistData || !vlistData.platformlist) return [];
+  if (currentCategory === 'all') return vlistData.platformlist.slice();
+
+  const validCategoryIds = new Set(categoryList.map(c => c.id));
+  return vlistData.platformlist.filter(item => {
+    let itemCategory = item.category;
+    if (!itemCategory || !validCategoryIds.has(itemCategory)) {
+      itemCategory = 'other';
+    }
+    return itemCategory === currentCategory;
+  });
+}
+
 // 渲染平台按钮
 function renderPlatformButtons() {
   const platformButtons = document.getElementById('platform-buttons');
@@ -365,26 +385,8 @@ function renderPlatformButtons() {
   // 清空现有按钮
   platformButtons.innerHTML = '';
 
-  // 获取有效的分类ID集合
-  const validCategoryIds = new Set(categoryList.map(c => c.id));
-
-  // 筛选列表
-  const list = vlistData.platformlist.filter(item => {
-    if (currentCategory === 'all') return true;
-
-    // 如果 item 没有 category 或者 category 不在定义的列表中，归为 'other'
-    let itemCategory = item.category;
-    if (!itemCategory || !validCategoryIds.has(itemCategory)) {
-      itemCategory = 'other';
-    }
-
-    return itemCategory === currentCategory;
-  });
-
-  // 重新创建按钮
-  list.forEach(platform => {
-    const button = createButton(platform);
-    platformButtons.appendChild(button);
+  getVisiblePlatforms().forEach(platform => {
+    platformButtons.appendChild(createButton(platform));
   });
 
   // 更新滚动按钮状态
@@ -496,14 +498,15 @@ function updateScrollButtonVisibility() {
   }
 }
 
-// 为向右滚动按钮添加事件监听
-document.getElementById('more-button').addEventListener('click', () => {
-  scrollPlatformButtons('right');
+// 小箭头改为“一键展开全部平台菜单”：点一次列出所有平台，任意直接选择
+document.getElementById('more-button').addEventListener('click', (e) => {
+  e.stopPropagation();
+  togglePlatformPicker(document.getElementById('more-button'));
 });
 
-// 为向左滚动按钮添加事件监听（注意ID改为before-button）
-document.getElementById('before-button').addEventListener('click', () => {
-  scrollPlatformButtons('left');
+document.getElementById('before-button').addEventListener('click', (e) => {
+  e.stopPropagation();
+  togglePlatformPicker(document.getElementById('before-button'));
 });
 
 // 添加滚动事件监听器来动态更新按钮显示状态
@@ -512,6 +515,129 @@ if (platformButtons) {
   // 初始加载时检查一次
   updateScrollButtonVisibility();
 }
+
+// ===== 全部平台菜单：点击小箭头展开，整份列表可直接点选 =====
+const createPlatformPickerStyle = () => {
+  const style = document.createElement('style');
+  style.textContent = `
+    #platform-picker-popover {
+      display: none;
+      position: absolute;
+      z-index: 1500;
+      min-width: 180px;
+      max-width: 260px;
+      max-height: min(60vh, 420px);
+      overflow-y: auto;
+      background: var(--vv-surface);
+      border: 1px solid var(--vv-border);
+      border-radius: var(--vv-radius-sm);
+      box-shadow: var(--vv-shadow);
+      padding: 4px 0;
+    }
+    .platform-picker-group {
+      padding: 6px 12px 2px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--vv-muted);
+    }
+    #platform-picker-popover .platform-button {
+      display: block;
+      width: 100%;
+      padding: 7px 12px;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      text-align: left;
+      font-size: 13px;
+      white-space: normal;
+      word-break: break-all;
+    }
+    #platform-picker-popover .platform-button:hover { background: var(--vv-surface-subtle); }
+    #platform-picker-popover .platform-button.active { color: var(--vv-accent); background: var(--vv-accent-soft); }
+  `;
+  document.head.appendChild(style);
+};
+
+let platformPicker = null;
+
+function renderPlatformPicker() {
+  platformPicker.replaceChildren();
+  const platforms = getVisiblePlatforms();
+  if (!platforms.length) {
+    const empty = document.createElement('div');
+    empty.className = 'platform-picker-group';
+    empty.textContent = '暂无平台';
+    platformPicker.appendChild(empty);
+    return;
+  }
+
+  let currentPlatform = null;
+  try {
+    const u = typeof webview.getURL === 'function' ? webview.getURL() : webview.src;
+    currentPlatform = findPlatformForUrl(u);
+  } catch (_) { }
+
+  const validCategoryIds = new Set(categoryList.map(c => c.id));
+  const categoryOf = (p) => (p.category && validCategoryIds.has(p.category)) ? p.category : 'other';
+  const groups = currentCategory === 'all'
+    ? categoryList.map(c => ({ id: c.id, name: c.name }))
+    : [{ id: currentCategory, name: (categoryList.find(c => c.id === currentCategory) || {}).name || '平台' }];
+  if (currentCategory === 'all' && !groups.some(g => g.id === 'other')) {
+    groups.push({ id: 'other', name: '其他' });
+  }
+
+  groups.forEach(group => {
+    const items = platforms.filter(p => categoryOf(p) === group.id);
+    if (!items.length) return;
+
+    if (currentCategory === 'all') {
+      const title = document.createElement('div');
+      title.className = 'platform-picker-group';
+      title.textContent = group.name;
+      platformPicker.appendChild(title);
+    }
+
+    items.forEach(platform => {
+      const item = createButton(platform);
+      if (platform === currentPlatform) item.classList.add('active');
+      item.addEventListener('click', closePlatformPicker);
+      platformPicker.appendChild(item);
+    });
+  });
+}
+
+function closePlatformPicker() {
+  if (platformPicker) platformPicker.style.display = 'none';
+}
+
+function togglePlatformPicker(anchor) {
+  if (!platformPicker) {
+    createPlatformPickerStyle();
+    platformPicker = document.createElement('div');
+    platformPicker.id = 'platform-picker-popover';
+    document.body.appendChild(platformPicker);
+  }
+  if (platformPicker.style.display === 'block') {
+    closePlatformPicker();
+    return;
+  }
+  renderPlatformPicker();
+  const rect = anchor.getBoundingClientRect();
+  platformPicker.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - 268)) + 'px';
+  platformPicker.style.bottom = (window.innerHeight - rect.top + 5) + 'px';
+  platformPicker.style.display = 'block';
+}
+
+document.addEventListener('click', (e) => {
+  if (platformPicker && platformPicker.style.display === 'block' &&
+      e.target.id !== 'more-button' && e.target.id !== 'before-button' &&
+      !platformPicker.contains(e.target)) {
+    closePlatformPicker();
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closePlatformPicker();
+});
 
 // 初始化平台按钮的逻辑已经移到vlist-data事件监听器中
 // 确保只在收到数据后才创建平台按钮
@@ -991,6 +1117,26 @@ if (updateButton) {
   updateButton.innerHTML = `升级<span class="version-text">v${appVersion}</span>`;
   updateButton.addEventListener('click', () => {
     shell.openExternal(updateUrl);
+  });
+}
+
+// 刷新按钮：重新加载当前地址（保留解析地址作为历史来源）
+const refreshButton = document.getElementById('refresh-button');
+if (refreshButton) {
+  refreshButton.addEventListener('click', () => {
+    let u = '';
+    try { u = typeof webview.getURL === 'function' ? webview.getURL() : (webview.src || ''); } catch (_) { }
+    if (u && /^https?:/i.test(u)) {
+      ipcRenderer.send('webview:reload');
+    }
+  });
+}
+
+// 退出按钮：交给原生层真正退出（macOS terminate / Windows Application.Exit）
+const quitButton = document.getElementById('quit-button');
+if (quitButton) {
+  quitButton.addEventListener('click', () => {
+    ipcRenderer.send('app:quit');
   });
 }
 
